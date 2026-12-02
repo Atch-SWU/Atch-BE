@@ -65,7 +65,11 @@ public class AiOperationLedger {
     public void succeed(Long user, Ticket ticket, AiFeature feature, String payload, String model) {
         var op = operation(user, ticket, feature);
         if (!op.owns(ticket.attemptId())) throw new BusinessException(ErrorCode.RESOURCE_CONFLICT);
-        op.succeed(ticket.attemptId(), payload, ticket.asOf(), Instant.now(), model, "ai-v1");
+        String promptVersion = switch (feature) {
+            case DECOMPOSITION -> "decomposition-v2";
+            case TIME_PREDICTION -> "ai-v1";
+        };
+        op.succeed(ticket.attemptId(), payload, ticket.asOf(), Instant.now(), model, promptVersion);
     }
 
     public void fail(Long user, Ticket ticket, AiFeature feature, String category) {

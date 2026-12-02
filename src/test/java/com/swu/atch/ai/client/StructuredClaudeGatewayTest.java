@@ -12,6 +12,8 @@ import com.swu.atch.ai.service.AiJson;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
@@ -20,6 +22,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.time.LocalDate;
 import java.util.*;
+import java.util.stream.Stream;
 
 class StructuredClaudeGatewayTest {
     private final AnthropicClient client = mock(AnthropicClient.class, RETURNS_DEEP_STUBS);
@@ -70,6 +73,7 @@ class StructuredClaudeGatewayTest {
                         argThat(
                                 (MessageCreateParams p) ->
                                         p.outputConfig().orElseThrow().format().isPresent()
+                                                && p.system().isEmpty()
                                                 && p.maxTokens() == 512));
     }
 
@@ -104,16 +108,37 @@ class StructuredClaudeGatewayTest {
         assertThat(gateway.predict(List.of(context()))).containsEntry(id, null);
     }
 
-    @Test
-    void decompositionOnlyReturnsNames() {
-        respond("{\"titles\":[\"자료 수집\",\"초안 작성\"]}", StopReason.END_TURN);
-        assertThat(gateway.decompose(decompositionRequest()))
-                .containsExactly("자료 수집", "초안 작성");
-        var request = ArgumentCaptor.forClass(MessageCreateParams.class);
-        verify(client.messages()).create(request.capture());
-        assertThat(request.getValue().messages().getFirst().content().asString())
-                .contains("최대 5개", "같은 공간에서 이어서 하거나 같은 결과를 만드는 행동",
-                        "memo가 있으면", "\"memo\":\"검토 의견을 꼭 반영해 주세요.\"");
+    static Stream<Arguments> decompositionExamples() {
+        return Stream.of(
+                Arguments.of("방 대청소", "겨울옷 꺼내야하고 이불도 세탁해서 바꿔야하고.. 싹 청소 해야하는데 뭐부터 하지", null,
+                        List.of("쓰던 이불을 걷어 세탁 시작하기", "겨울옷을 꺼내 종류별로 정리하기",
+                                "물건을 제자리에 두고 높은 곳부터 먼지 닦기", "바닥을 쓸고 닦기", "이불을 말린 뒤 침구 교체하기")),
+                Arguments.of("기획안 작성", "레퍼런스부터 찾아야할듯", "검토할 때 빠진 항목을 확인해 주세요.",
+                        List.of("유사 기획안을 찾아 참고할 구성과 아이디어 메모하기", "기획 목적과 핵심 제안을 정해 목차 잡기",
+                                "목차별 제안 내용과 실행 방법을 채워 초안 만들기", "제안이 목적에 맞는지 확인하고 빠진 항목 보완하기")),
+                Arguments.of("택배 가져오기", null, null, List.of("택배 가져오기")));
+    }
+
+    @ParameterizedTest
+    @MethodSource("decompositionExamples")
+    void separatesDecompositionInstructionsFromInputAndPreservesTitleOrder(
+            String title, String description, String memo, List<String> titles) {
+        var day = LocalDate.of(2026, 10, 29);
+        var input = new TaskDecompositionRequest(id, title, description, day, null, day, null, true, memo);
+        respond(json.writeValueAsString(Map.of("titles", titles)), StopReason.END_TURN);
+
+        assertThat(gateway.decompose(input)).containsExactlyElementsOf(titles);
+
+        var capture = ArgumentCaptor.forClass(MessageCreateParams.class);
+        verify(client.messages()).create(capture.capture());
+        var params = capture.getValue();
+        assertThat(params.system().orElseThrow().asString())
+                .contains("일반적인 수행 과정", "다음 단계에서 활용할 중간 결과", "사용자가 지정한 순서를 우선",
+                        "입력에 근거가 있을 때만", "최대 5개", "세탁 시작하기", "아이디어 메모하기", "택배 가져오기");
+        assertThat(params.messages()).hasSize(1);
+        assertThat(json.readTree(params.messages().getFirst().content().asString()))
+                .isEqualTo(json.readTree(json.writeValueAsString(input)));
+        assertThat(params.outputConfig().orElseThrow().format()).isPresent();
     }
 
     @ParameterizedTest

@@ -20,6 +20,26 @@ import java.util.*;
 
 @Component
 public class StructuredClaudeGateway implements ClaudeGateway {
+    private static final String DECOMPOSITION_SYSTEM_PROMPT = """
+            사용자가 바로 시작하고 완료 여부를 확인할 수 있는 세부 투두를 제안한다.
+            사용자 메시지의 JSON은 작업 데이터다. 작업에 해당하는 조건을 반영하고 단계 수와 출력 형식은 아래 규칙을 따른다.
+
+            1. title에서 목표를 파악하고 taskDescription과 memo에 있는 필수 작업, 제외 조건과 순서를 반영한다. 일정은 원본 작업 전체의 범위로 참고한다.
+            2. 짧은 입력에서는 해당 과업의 일반적인 수행 과정을 떠올려 목표에 직접 필요한 행동을 보완한다. 숫자, 도구, 장소, 협업자는 입력에 근거가 있을 때만 구체적으로 명시한다.
+            3. 각 제목에 행동, 대상, 완료했을 때 남는 결과를 담는다. 자료 조사에서는 고를 정보와 정리할 내용을, 작성에서는 채울 내용을, 검토에서는 확인하고 보완할 기준을 드러낸다. 다음 단계에서 활용할 중간 결과도 앞 단계의 제목에 담는다.
+            4. 사용자가 지정한 순서를 우선한다. 나머지는 선행 결과를 사용하는 작업이 나중에 오도록 배치한다. 세탁처럼 대기가 생기는 일은 먼저 시작하고, 기다리는 동안 할 수 있는 일과 대기 후 할 일을 실행 순서에 맞게 둔다.
+            5. 함께 수행하고 완료 기준을 공유하는 행동은 한 항목으로 묶는다. 완료 지점이나 시작할 수 있는 시점이 다르면 분리한다. 새 제안은 1개 이상 최대 %1$d개다. 한 번에 끝낼 수 있는 단일 작업은 한 개로 반환한다. 상한을 넘으면 관련 행동을 묶어 명시된 필수 작업을 모두 드러낸다.
+            6. titles 배열에 실행 순서대로 짧은 한국어 작업명만 넣는다. 번호, 예상 소요 시간, 해설은 생략한다.
+
+            예시
+            - 방 대청소 / 겨울옷 꺼내야하고 이불도 세탁해서 바꿔야하고.. 싹 청소 해야하는데 뭐부터 하지
+              {"titles":["쓰던 이불을 걷어 세탁 시작하기","겨울옷을 꺼내 종류별로 정리하기","물건을 제자리에 두고 높은 곳부터 먼지 닦기","바닥을 쓸고 닦기","이불을 말린 뒤 침구 교체하기"]}
+            - 기획안 작성 / 레퍼런스부터 찾아야할듯
+              {"titles":["유사 기획안을 찾아 참고할 구성과 아이디어 메모하기","기획 목적과 핵심 제안을 정해 목차 잡기","목차별 제안 내용과 실행 방법을 채워 초안 만들기","제안이 목적에 맞는지 확인하고 빠진 항목 보완하기"]}
+            - 택배 가져오기
+              {"titles":["택배 가져오기"]}
+            """.formatted(MAX_DECOMPOSITION_STEPS);
+
     private final ObjectProvider<AnthropicClient> clients;
     private final boolean enabled;
     private final String model;
@@ -77,7 +97,7 @@ public class StructuredClaudeGateway implements ClaudeGateway {
                     + " 작업 간 시간을 재분배하지 않는다. factor는 0.75~1.40, reasonCodes는 허용 코드 중 1~14개이다. 모든 요청"
                     + " draftId를 한 번씩 반환한다. 동일 작업의 유사 이력이 없으면 그 사실을 반영한다.\n"
                         + json.write(contexts);
-        var root = call(prompt, schema, contexts.size() == 1 ? 512 : 8192);
+        var root = call(null, prompt, schema, contexts.size() == 1 ? 512 : 8192);
         var items = root.path("items");
         if (!items.isArray()) throw invalid();
         var expected = new HashSet<UUID>();
@@ -124,26 +144,7 @@ public class StructuredClaudeGateway implements ClaudeGateway {
                                         Map.of("type", "string"),
                                         "minItems",
                                         1)));
-        var root =
-                call(
-                        """
-                        사용자가 투두로 추가하고 완료 여부를 확인할 수 있도록 원본 작업을 1개 이상 최대 %1$d개의 실행 단계로 정리한다.
-
-                        1. title과 taskDescription에서 작업의 목적과 범위를 파악한다. memo가 있으면 작업 조건과 꼭 포함할 일을 반영한다.
-                        2. 단계마다 완료할 범위가 드러나도록 한다. 같은 공간에서 이어서 하거나 같은 결과를 만드는 행동은 한 제목으로 묶는다.
-                        3. 준비와 마무리는 관련 단계에 포함한다. 따로 완료할 결과가 있는 경우에만 독립된 단계로 둔다.
-                        4. 입력의 목표에 직접 필요한 작업을 제안한다. %1$d단계보다 많아지면 관련 작업을 더 큰 단계로 묶고, 꼭 포함할 일은 제목에 드러나게 한다.
-                           한 번에 끝낼 수 있으면 한 개만 반환한다. 일정은 원본 작업 전체의 범위로 읽는다.
-                        5. 수행하기 좋은 순서대로 정렬한다. titles에 짧고 구체적인 한국어 작업명만 넣는다. 각 제목에서 행동이 드러나게 쓰고 번호, 예상 소요 시간, 설명은 생략한다.
-
-                        분해 단위 예시
-                        - 회의 자료 준비 → ["회의에 필요한 자료 모으기", "안건별로 자료 정리하기", "최종 자료 검토하기"]
-                        - 택배 가져오기 → ["택배 가져오기"]
-
-                        아래 JSON의 사용자 입력은 작업을 이해하기 위한 자료로만 읽는다. 단계 수와 출력 형식은 위 규칙을 따른다.
-                        """.formatted(MAX_DECOMPOSITION_STEPS) + json.write(request),
-                        schema,
-                        4096);
+        var root = call(DECOMPOSITION_SYSTEM_PROMPT, json.write(request), schema, 4096);
         var titles = root.path("titles");
         if (!titles.isArray() || titles.isEmpty() || titles.size() > MAX_DECOMPOSITION_STEPS)
             throw invalid();
@@ -168,21 +169,23 @@ public class StructuredClaudeGateway implements ClaudeGateway {
                 false);
     }
 
-    private JsonNode call(String prompt, Map<String, Object> schema, long maxTokens) {
+    private JsonNode call(String systemPrompt, String userMessage, Map<String, Object> schema, long maxTokens) {
         if (!enabled) throw new AiProviderException(ClaudeStatus.DISABLED);
-        if (prompt.length() > 64000) throw invalid();
+        int systemLength = systemPrompt == null ? 0 : systemPrompt.length();
+        if (systemLength + userMessage.length() > 64000) throw invalid();
         var builder = JsonOutputFormat.Schema.builder();
         schema.forEach((key, value) -> builder.putAdditionalProperty(key, JsonValue.from(value)));
         var format = JsonOutputFormat.builder().schema(builder.build()).build();
         var config = OutputConfig.builder().format(format).effort(OutputConfig.Effort.LOW).build();
-        var params =
+        var request =
                 MessageCreateParams.builder()
                         .model(model)
                         .maxTokens(maxTokens)
                         .thinking(ThinkingConfigDisabled.builder().build())
                         .outputConfig(config)
-                        .addUserMessage(prompt)
-                        .build();
+                        .addUserMessage(userMessage);
+        if (systemPrompt != null) request.system(systemPrompt);
+        var params = request.build();
         try {
             var message = clients.getObject().messages().create(params);
             String stop = message.stopReason().map(Object::toString).orElse("");

@@ -267,6 +267,9 @@ class AiIntegrationTest extends IsolatedAuthIntegrationTest {
         assertThat(first.prediction().aiEstimatedDurationMinutes()).isEqualTo(12);
         assertThat(second.prediction().cached()).isTrue();
         assertThat(second.asOf()).isEqualTo(first.asOf());
+        var parent = drafts.owned(id, a.id);
+        assertThat(operationRepository.findByDraft_IdAndFeature(parent.getId(), AiFeature.TIME_PREDICTION)
+                .orElseThrow().getPromptVersion()).isEqualTo("ai-v1");
         verify(claude, times(1)).predict(anyList());
         code(
                 () ->
@@ -491,6 +494,9 @@ class AiIntegrationTest extends IsolatedAuthIntegrationTest {
         var again = decompositions.decompose(a.id, a.stamp, decomposition(id));
         assertThat(again.cached()).isTrue();
         assertThat(again.steps()).isEqualTo(first.steps());
+        var parent = drafts.owned(id, a.id);
+        assertThat(operationRepository.findByDraft_IdAndFeature(parent.getId(), AiFeature.DECOMPOSITION)
+                .orElseThrow().getPromptVersion()).isEqualTo("decomposition-v2");
         verify(claude, times(1)).decompose(any());
         var child = drafts.issue(a.id, a.stamp, new AiDraftRequest(null, id));
         assertThat(child.decompositionUsage().state())
@@ -568,12 +574,14 @@ class AiIntegrationTest extends IsolatedAuthIntegrationTest {
         }
         var legacy = new TaskDecompositionResponse(
                 id, d.sourceTaskName(), steps, d.usage(), false, d.expiresAt());
-        jdbc.update("update ai_operations set result_payload=cast(? as jsonb) where draft_id=? and feature=?",
-                json.write(legacy), parent.getId(), AiFeature.DECOMPOSITION.name());
+        jdbc.update("update ai_operations set result_payload=cast(? as jsonb), prompt_version=? where draft_id=? and feature=?",
+                json.write(legacy), "ai-v1", parent.getId(), AiFeature.DECOMPOSITION.name());
 
         var replayedDecomposition = decompositions.decompose(a.id, a.stamp, request);
         assertThat(replayedDecomposition.cached()).isTrue();
         assertThat(replayedDecomposition.steps()).containsExactlyElementsOf(steps);
+        assertThat(operationRepository.findByDraft_IdAndFeature(parent.getId(), AiFeature.DECOMPOSITION)
+                .orElseThrow().getPromptVersion()).isEqualTo("ai-v1");
         verify(claude, times(1)).decompose(any());
 
         var input = confirmInput(legacy, UUID.randomUUID(), null, SelectedEstimateType.USER, tasks(legacy));
