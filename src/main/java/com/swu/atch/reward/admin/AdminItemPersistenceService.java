@@ -1,5 +1,7 @@
 package com.swu.atch.reward.admin;
 
+import com.swu.atch.common.exception.BusinessException;
+import com.swu.atch.common.exception.ErrorCode;
 import com.swu.atch.reward.domain.CharacterItem;
 import com.swu.atch.reward.domain.ItemGrade;
 import com.swu.atch.reward.repository.CharacterItemRepository;
@@ -15,7 +17,7 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class AdminItemPersistenceService {
-    static final String IN_USE_MESSAGE = "이미 보유하거나 지급받은 기록이 있어 등급 변경과 삭제가 불가능합니다. 지급 중지·재개로 관리해주세요.";
+    static final String DELETE_BLOCKED_MESSAGE = "이미 보유하거나 지급받은 기록이 있어 삭제할 수 없습니다. 신규 지급을 중단하려면 지급 중지를 선택해 주세요.";
     private final CharacterItemRepository items;
     private final AdminAccess access;
 
@@ -40,7 +42,7 @@ public class AdminItemPersistenceService {
             var saved = existing.get(input.itemCode());
             if (saved == null) {
                 saved = items.save(CharacterItem.register(input.itemCode(), input.name(), input.grade(), input.category(),
-                        Objects.requireNonNull(keys.get(input.itemCode())), item.sha256()));
+                        Objects.requireNonNull(keys.get(input.itemCode())), item.image().sha256()));
             }
             result.add(saved);
         }
@@ -54,10 +56,21 @@ public class AdminItemPersistenceService {
     }
 
     @Transactional
+    public CharacterItem rename(AdminPrincipal principal, Long id, String name) {
+        var item = lockedItem(principal, id);
+        try {
+            item.rename(name);
+        } catch (IllegalArgumentException ex) {
+            throw new AdminItemException(HttpStatus.BAD_REQUEST, "INVALID_ITEM_NAME", ex.getMessage());
+        }
+        items.flush();
+        return item;
+    }
+
+    @Transactional
     public CharacterItem changeGrade(AdminPrincipal principal, Long id, ItemGrade grade) {
         var item = lockedItem(principal, id);
         if (item.getGrade() != grade) {
-            requireUnused(item);
             item.changeGrade(grade);
             items.flush();
         }
@@ -72,11 +85,30 @@ public class AdminItemPersistenceService {
         return item;
     }
 
+    @Transactional(readOnly = true)
+    public CharacterItem imageEditTarget(AdminPrincipal principal, Long id, String expectedAssetKey) {
+        if (!access.isCurrent(principal)) throw new BusinessException(ErrorCode.UNAUTHORIZED);
+        var item = items.findById(validId(id)).orElseThrow(this::missingItem);
+        checkExpectedImage(item, expectedAssetKey);
+        return item;
+    }
+
+    @Transactional
+    public CharacterItem replaceImage(AdminPrincipal principal, Long id, String expectedAssetKey,
+            String newAssetKey, String imageHash) {
+        var item = lockedItem(principal, id);
+        // S3에 업로드하는 동안 다른 운영진이 이미지를 먼저 바꿨을 수 있다.
+        checkExpectedImage(item, expectedAssetKey);
+        item.replaceImage(newAssetKey, imageHash);
+        items.flush();
+        return item;
+    }
+
     @Transactional
     public DeletedItem delete(AdminPrincipal principal, Long id) {
         var item = lockedItem(principal, id);
         requireUnused(item);
-        var deleted = new DeletedItem(item.getId(), item.getAssetKey(), item.getItemCode() != null && item.getAssetSha256() != null);
+        var deleted = new DeletedItem(item.getId(), item.getAssetKey(), item.getAssetSha256() != null);
         items.delete(item);
         items.flush();
         return deleted;
@@ -84,24 +116,38 @@ public class AdminItemPersistenceService {
 
     private CharacterItem lockedItem(AdminPrincipal principal, Long id) {
         access.requireLocked(principal);
+        return items.findByIdForUpdate(validId(id)).orElseThrow(this::missingItem);
+    }
+
+    private Long validId(Long id) {
         if (id == null || id <= 0) throw new AdminItemException(HttpStatus.BAD_REQUEST, "INVALID_ITEM_ID", "아이템 ID는 양수여야 합니다.");
-        return items.findByIdForUpdate(id).orElseThrow(() -> new AdminItemException(
-                HttpStatus.NOT_FOUND, "ITEM_NOT_FOUND", "아이템이 없거나 이미 삭제되었습니다. 목록을 새로고침해주세요."));
+        return id;
+    }
+
+    private AdminItemException missingItem() {
+        return new AdminItemException(HttpStatus.NOT_FOUND, "ITEM_NOT_FOUND", "아이템이 없거나 이미 삭제되었습니다. 목록을 새로고침해 주세요.");
+    }
+
+    private void checkExpectedImage(CharacterItem item, String expectedAssetKey) {
+        if (!item.getAssetKey().equals(expectedAssetKey)) {
+            throw new AdminItemException(HttpStatus.CONFLICT, "ITEM_IMAGE_CHANGED",
+                    "목록을 연 뒤 아이템 이미지가 변경되었습니다. 최신 이미지를 확인하고 다시 선택해 주세요.");
+        }
     }
 
     private void requireUnused(CharacterItem item) {
         var usage = items.findManagementUsage(List.of(item.getId()));
         if (usage.size() != 1 || usage.getFirst().getInUse()) {
-            throw new AdminItemException(HttpStatus.CONFLICT, "ITEM_IN_USE", IN_USE_MESSAGE);
+            throw new AdminItemException(HttpStatus.CONFLICT, "ITEM_IN_USE", DELETE_BLOCKED_MESSAGE);
         }
     }
 
-    public record DeletedItem(Long id, String assetKey, boolean registeredUpload) { }
+    public record DeletedItem(Long id, String assetKey, boolean managedUpload) { }
 
     private boolean matches(CharacterItem saved, PreparedCharacterItem item) {
         var input = item.input();
         return saved.getName().equals(input.name().trim()) && saved.getGrade() == input.grade()
-                && saved.getCategory() == input.category() && Objects.equals(saved.getAssetSha256(), item.sha256());
+                && saved.getCategory() == input.category() && Objects.equals(saved.getAssetSha256(), item.image().sha256());
     }
 
     private AdminItemException conflict(String code) {

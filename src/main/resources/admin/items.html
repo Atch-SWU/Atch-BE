@@ -29,12 +29,34 @@
     </section>
     <section class="panel" aria-labelledby="catalog-heading">
       <div class="section-heading"><h2 id="catalog-heading">등록된 아이템</h2><button id="refresh-catalog" type="button" class="text-button">새로고침</button></div>
-      <p class="intro">보유·지급 기록이 없는 아이템은 등급을 수정하거나 삭제할 수 있습니다. 이미 지급한 아이템은 지급 중지·재개로 관리하며 기존 보유와 장착은 유지됩니다.</p>
+      <p class="intro">이미 지급한 아이템도 이름과 등급을 수정하거나 이미지를 교체할 수 있습니다. 과거 지급 이력에는 당시의 등급이 남습니다.</p>
       <p id="catalog-status" class="status" role="status" aria-live="polite"></p>
       <div class="catalog" id="catalog"></div>
       <div class="pagination"><button id="previous-page" type="button" class="secondary" disabled>이전</button><span id="page-label"></span><button id="next-page" type="button" class="secondary" disabled>다음</button></div>
     </section>
   </main>
+  <template id="catalog-editors-template">
+    <div class="catalog-editors">
+      <form class="item-editor" data-edit="name">
+        <label>아이템 이름<input name="name" required maxlength="100"></label>
+        <button type="submit" class="secondary" disabled>이름 저장</button>
+      </form>
+      <form class="item-editor" data-edit="grade">
+        <label>보상 등급<select name="grade"><option value="B">B등급</option><option value="A">A등급</option><option value="S">S등급</option></select></label>
+        <button type="submit" class="secondary" disabled>등급 저장</button>
+      </form>
+      <details class="image-editor">
+        <summary>이미지 교체</summary>
+        <form data-edit="image">
+          <label>새 이미지<input name="file" type="file" accept="image/png,image/jpeg" required></label>
+          <p class="image-help">PNG·JPEG · 최대 2MB · 가로·세로 4096px 이하</p>
+          <img class="replacement-preview" alt="새 이미지 미리보기" hidden>
+          <p class="status" role="status"></p>
+          <button type="submit" class="secondary" disabled>이미지 저장</button>
+        </form>
+      </details>
+    </div>
+  </template>
   <template id="upload-row-template">
     <article class="upload-row">
       <img class="preview" alt="선택한 아이템 미리보기">

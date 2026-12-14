@@ -201,7 +201,7 @@ class TodoRepositoryTest {
     @Autowired private RewardGrantRepository grantRepository;
 
     @Test
-    void migratesV1ThroughV17AndValidatesJpaOnTheContainer() throws SQLException {
+    void migratesV1ThroughV18AndValidatesJpaOnTheContainer() throws SQLException {
         assertThat(flyway.getConfiguration().getDataSource()).isSameAs(dataSource);
         try (var connection = dataSource.getConnection()) {
             assertThat(connection.getMetaData().getURL()).isEqualTo(POSTGRES.getJdbcUrl());
@@ -209,21 +209,21 @@ class TodoRepositoryTest {
         }
         assertThat(Arrays.stream(flyway.info().applied())
                 .map(MigrationInfo::getVersion)
-                .map(Object::toString).toList()).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17");
+                .map(Object::toString).toList()).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18");
         flyway.validate();
         assertThat(flyway.info().pending()).isEmpty();
         assertThat(jdbc.queryForList(
                 "SELECT version FROM flyway_schema_history ORDER BY installed_rank", String.class))
-                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17");
+                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18");
         assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM flyway_schema_history WHERE success AND checksum IS NOT NULL
-                """, Long.class)).isEqualTo(17L);
+                """, Long.class)).isEqualTo(18L);
         assertThat(jdbc.queryForObject(
                 "SELECT count(*) FROM pg_extension WHERE extname = 'vector'", Long.class
         )).isEqualTo(1L);
         assertThat(entityManager.getEntityManagerFactory().getProperties())
                 .containsEntry("hibernate.hbm2ddl.auto", "validate");
-        System.out.println("V17 JPA: database=atch_todo_test; container=" + POSTGRES.getContainerId()
+        System.out.println("V18 JPA: database=atch_todo_test; container=" + POSTGRES.getContainerId()
                 + "; PostgreSQL=" + jdbc.queryForObject("SHOW server_version", String.class)
                 + "; vector=" + jdbc.queryForObject(
                 "SELECT extversion FROM pg_extension WHERE extname='vector'", String.class));
@@ -636,8 +636,8 @@ class TodoRepositoryTest {
                 String.class, "fk_user_equipped_items_item_category")).isEqualTo(
                 "FOREIGN KEY (character_item_id, category) REFERENCES character_items(id, category)");
         assertThat(jdbc.queryForObject("SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname=?",
-                String.class, "fk_reward_grants_item_grade")).isEqualTo(
-                "FOREIGN KEY (character_item_id, reward_grade) REFERENCES character_items(id, grade)");
+                String.class, "fk_reward_grants_character_item")).isEqualTo(
+                "FOREIGN KEY (character_item_id) REFERENCES character_items(id)");
         assertThat(jdbc.queryForObject("SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname=?",
                 String.class, "fk_reward_grants_settlement")).isEqualTo(
                 "FOREIGN KEY (user_id, reward_date) REFERENCES reward_settlements(user_id, reward_date)");
@@ -653,7 +653,7 @@ class TodoRepositoryTest {
                         "ck_recurrence_rules_deadline_offset", "ck_recurrence_rules_user_estimate",
                         "ck_todos_recurrence_period_pair",
                         "ck_character_items_name", "ck_character_items_asset_key", "ck_character_items_grade",
-                        "ck_character_items_category", "ck_user_equipped_items_category",
+                        "ck_character_items_category", "ck_character_items_registered_asset_hash", "ck_user_equipped_items_category",
                         "ck_reward_settlements_todo_counts", "ck_reward_settlements_completion_rate",
                         "ck_reward_grants_grade", "ck_reward_grants_completion_rate");
         assertThat(jdbc.queryForObject("""
@@ -676,7 +676,7 @@ class TodoRepositoryTest {
             return result;
         });
         assertThat(indexes.get("uq_character_items_id_category")).contains("UNIQUE", "(id, category)");
-        assertThat(indexes.get("uq_character_items_id_grade")).contains("UNIQUE", "(id, grade)");
+        assertThat(indexes).doesNotContainKey("uq_character_items_id_grade");
         assertThat(indexes.get("uq_user_character_items_user_item")).contains("UNIQUE", "(user_id, character_item_id)");
         assertThat(indexes.get("uq_user_equipped_items_user_category")).contains("UNIQUE", "(user_id, category)");
         assertThat(indexes.get("uq_reward_settlements_user_date")).contains("UNIQUE", "(user_id, reward_date)");
@@ -1623,13 +1623,13 @@ class TodoRepositoryTest {
                             reward_grade, completion_rate, granted_at) VALUES (?, ?, ?, 'B', 75, ?)
                         """, owner.getId(), targetItem, targetDate, Timestamp.from(DUE)), sqlState, constraint);
             }
-            case "grant-grade", "grant-no-settlement" -> {
-                String grade = kind.equals("grant-grade") ? "A" : "B";
+            case "grant-missing-item", "grant-no-settlement" -> {
+                long targetItem = kind.equals("grant-missing-item") ? Long.MAX_VALUE : item.getId();
                 LocalDate date = kind.equals("grant-no-settlement") ? SCHEDULE_DATE.plusDays(1) : SCHEDULE_DATE;
                 assertViolation(() -> jdbc.update("""
                         INSERT INTO reward_grants(user_id, character_item_id, reward_date,
-                            reward_grade, completion_rate, granted_at) VALUES (?, ?, ?, ?, 75, ?)
-                        """, owner.getId(), item.getId(), date, grade, Timestamp.from(DUE)), sqlState, constraint);
+                            reward_grade, completion_rate, granted_at) VALUES (?, ?, ?, 'B', 75, ?)
+                        """, owner.getId(), targetItem, date, Timestamp.from(DUE)), sqlState, constraint);
             }
             case "settlement-update" -> assertViolation(() -> jdbc.update(
                     "UPDATE reward_settlements SET " + assignment + " WHERE id=?", settlement.getId()), sqlState, constraint);
@@ -1654,7 +1654,7 @@ class TodoRepositoryTest {
                 Arguments.of("settlement-duplicate", "", "23505", "uq_reward_settlements_user_date"),
                 Arguments.of("grant-grade-duplicate", "", "23505", "uq_reward_grants_user_date_grade"),
                 Arguments.of("grant-item-duplicate", "", "23505", "uq_reward_grants_user_item"),
-                Arguments.of("grant-grade", "", "23503", "fk_reward_grants_item_grade"),
+                Arguments.of("grant-missing-item", "", "23503", "fk_reward_grants_character_item"),
                 Arguments.of("grant-no-settlement", "", "23503", "fk_reward_grants_settlement"),
                 Arguments.of("settlement-update", "assigned_todo_count=-1", "23514", "ck_reward_settlements_todo_counts"),
                 Arguments.of("settlement-update", "completed_todo_count=-1", "23514", "ck_reward_settlements_todo_counts"),

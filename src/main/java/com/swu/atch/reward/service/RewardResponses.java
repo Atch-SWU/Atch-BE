@@ -51,7 +51,6 @@ public final class RewardResponses {
             if (!Objects.equals(grant.getUser().getId(), settlement.getUser().getId())
                     || !Objects.equals(grant.getRewardDate(), settlement.getRewardDate())
                     || grant.getCompletionRate().compareTo(settlement.getCompletionRate()) != 0
-                    || grant.getRewardGrade() != grant.getCharacterItem().getGrade()
                     || !eligible.contains(grant.getRewardGrade()) || !grades.add(grant.getRewardGrade())
                     || !items.add(grant.getCharacterItem().getId())) throw RewardPolicy.conflict();
         }

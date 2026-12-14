@@ -13,19 +13,12 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
-import javax.imageio.ImageIO;
-import javax.imageio.stream.MemoryCacheImageInputStream;
-import java.io.ByteArrayInputStream;
-import java.io.IOException;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.*;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class AdminItemRegistrationService {
-    private static final long MAX_FILE_BYTES = 2 * 1024 * 1024;
     private static final long MAX_BATCH_BYTES = 20 * 1024 * 1024;
     private final AdminItemPersistenceService persistence;
     private final ObjectProvider<CharacterAssetStorage> storage;
@@ -39,11 +32,9 @@ public class AdminItemRegistrationService {
             var existing = persistence.existing(prepared);
             for (var item : prepared) {
                 if (existing.containsKey(item.input().itemCode())) continue;
-                // 각 업로드에 새 키를 부여해 재시도·동시 요청의 파일을 덮어쓰지 않는다.
-                String key = properties.keyPrefix() + item.input().category().name().toLowerCase(Locale.ROOT)
-                        + "/" + item.input().itemCode() + "/" + UUID.randomUUID() + "." + item.extension();
+                String key = item.image().newStorageKey(properties.keyPrefix(), item.input().category(), item.input().itemCode());
                 keys.put(item.input().itemCode(), key);
-                store().put(key, item.image(), item.contentType());
+                store().put(key, item.image().bytes(), item.image().contentType());
             }
             List<CharacterItem> saved;
             try {
@@ -77,41 +68,9 @@ public class AdminItemRegistrationService {
             if (!codes.add(input.itemCode()) || !indexes.add(input.fileIndex()) || input.fileIndex() >= files.size()) {
                 throw invalid("등록 코드와 파일 위치는 각각 한 번씩 지정해주세요.");
             }
-            var file = files.get(input.fileIndex());
-            if (file.isEmpty() || file.getSize() > MAX_FILE_BYTES) throw invalid("이미지는 한 장당 2MB까지 등록할 수 있습니다.");
-            try {
-                byte[] image = file.getBytes();
-                String format = validateImage(image);
-                String hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(image));
-                prepared.add(new PreparedCharacterItem(input, image, hash, "image/" + format,
-                        format.equals("jpeg") ? "jpg" : "png"));
-            } catch (IOException ex) {
-                throw invalid("이미지 파일을 읽을 수 없습니다. 파일을 다시 선택해주세요.");
-            } catch (NoSuchAlgorithmException ex) {
-                throw new IllegalStateException(ex);
-            }
+            prepared.add(new PreparedCharacterItem(input, AdminItemImage.read(files.get(input.fileIndex()))));
         }
         return prepared;
-    }
-
-    private String validateImage(byte[] image) throws IOException {
-        try (var stream = new MemoryCacheImageInputStream(new ByteArrayInputStream(image))) {
-            var readers = ImageIO.getImageReaders(stream);
-            if (!readers.hasNext()) throw invalid("PNG 또는 JPEG 이미지 파일을 선택해주세요.");
-            var reader = readers.next();
-            try {
-                reader.setInput(stream);
-                String format = reader.getFormatName().toLowerCase(Locale.ROOT);
-                if ((!format.equals("png") && !format.equals("jpeg"))
-                        || reader.getWidth(0) > 4096 || reader.getHeight(0) > 4096) {
-                    throw invalid("이미지는 PNG·JPEG 형식이며 가로·세로 각각 4096px까지 지원합니다.");
-                }
-                reader.read(0);
-                return format;
-            } finally {
-                reader.dispose();
-            }
-        }
     }
 
     private CharacterAssetStorage store() {
