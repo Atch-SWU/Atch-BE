@@ -29,7 +29,7 @@ class FlywayMigrationTest {
             .withReuse(false);
 
     @Test
-    void preservesExistingDataWhenUpgradingThroughV17AndDoesNotReapplyMigrations() throws Exception {
+    void preservesExistingDataWhenUpgradingThroughV18AndDoesNotReapplyMigrations() throws Exception {
         var dataSource = new DriverManagerDataSource(
                 POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
         try (var connection = dataSource.getConnection()) {
@@ -354,7 +354,40 @@ class FlywayMigrationTest {
         assertThrows(org.springframework.dao.DataIntegrityViolationException.class, () ->
                 jdbc.update(insertCreation, other, unusedDraftId, UUID.randomUUID(), "d".repeat(64), "{}"));
         assertThat(v17.migrate().migrationsExecuted).isZero();
-        System.out.println("V3->V9->V10->V11->V12->V13->V14->V15->V16->V17: preserved users/auth/settings/todos/patterns/rules/items/ownership/equipment/creation requests; "
+
+        long bundledItem = jdbc.queryForObject("""
+                insert into character_items(name,grade,category,asset_key,active)
+                values ('앱 내 모자','B','ACCESSORY','legacy_hat',true) returning id
+                """, Long.class);
+        assertThrows(org.springframework.dao.DataIntegrityViolationException.class, () ->
+                jdbc.update("update character_items set grade='S' where id=?", legacyItem));
+        var historyV17 = jdbc.queryForList("select * from flyway_schema_history order by installed_rank");
+        var beforeV18 = new java.util.LinkedHashMap<String, List<String>>();
+        for (String table : List.of("character_items", "user_character_items", "user_equipped_items", "reward_settlements", "reward_grants")) {
+            beforeV18.put(table, jdbc.queryForList("select to_jsonb(t)::text from " + table + " t order by id", String.class));
+        }
+
+        var v18 = migration(dataSource, "18");
+        assertThat(v18.migrate().migrationsExecuted).isEqualTo(1);
+        v18.validate();
+        assertThat(jdbc.queryForList("select * from flyway_schema_history where version<>'18' order by installed_rank")).isEqualTo(historyV17);
+        for (var entry : beforeV18.entrySet()) {
+            assertThat(jdbc.queryForList("select to_jsonb(t)::text from " + entry.getKey() + " t order by id", String.class))
+                    .containsExactlyElementsOf(entry.getValue());
+        }
+        assertThat(v18.migrate().migrationsExecuted).isZero();
+
+        assertThat(jdbc.update("update character_items set grade='S' where id=?", legacyItem)).isEqualTo(1);
+        assertThat(jdbc.queryForList("select to_jsonb(t)::text from reward_grants t order by id", String.class))
+                .containsExactlyElementsOf(beforeV18.get("reward_grants"));
+        assertThat(jdbc.update("update character_items set asset_key=?, asset_sha256=? where id=?",
+                "item/accessory/catalog-legacy/replacement.png", "b".repeat(64), bundledItem)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select item_code is null and asset_sha256 is not null from character_items where id=?",
+                Boolean.class, bundledItem)).isTrue();
+        assertThrows(org.springframework.dao.DataIntegrityViolationException.class, () ->
+                jdbc.update("update character_items set asset_sha256=null where id=?", legacyItem));
+
+        System.out.println("V3->V9->V10->V11->V12->V13->V14->V15->V16->V17->V18: preserved migration history, existing rows, and historical reward grades; "
                 + "legacy recurrence guard verified; rerun migrations=0; "
                 + "database=atch_migration_test; container=" + POSTGRES.getContainerId());
     }

@@ -64,6 +64,7 @@ public class RewardGrant {
     @Column(name = "reward_date", nullable = false, updatable = false)
     private LocalDate rewardDate;
 
+    // 이후 카탈로그 등급이 바뀌어도 지급 당시의 등급을 보존한다.
     @Enumerated(EnumType.STRING)
     @Column(
             name = "reward_grade",

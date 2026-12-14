@@ -44,6 +44,7 @@ public class RewardController {
             종료된 서울 기준 날짜의 확정 보상을 조회합니다. from≤to, 최대 366일, to는 어제 이하입니다.
             - 보상 날짜 내림차순이며 page=0부터, size 기본 20·최대 100입니다.
             - eligibleGrades는 지급 대상 등급, grants는 실제 지급 결과입니다. grants=[]도 정산 완료 결과입니다.
+            - 과거에 받은 보상의 등급은 grants[].rewardGrade를 읽습니다. grants[].item에는 현재 카탈로그의 이름·등급·이미지가 들어 있습니다.
             - 후보 소진으로 지급이 없었던 날짜도 정산을 완료합니다. 나중에 아이템이 추가되어도 해당 날짜에 소급 지급하지 않습니다.
             - 처음 보는 grantId의 아이템을 안내하고, 확인한 ID는 로그인 사용자별로 클라이언트에 기억합니다.
             - 현재 장착·전체 수집 상태는 GET /api/v1/character로 조회합니다.
@@ -60,7 +61,8 @@ public class RewardController {
             rewardDate에 종료된 서울 기준 날짜(YYYY-MM-DD)를 보냅니다. 사용자 ID·완료율·등급은 보내지 않습니다.
             - 오늘·미래는 400, 기존 정산과 확정 근거가 모두 없는 날짜는 404, 미정산 복구 중이면 503입니다.
             - 확정 수·완료율·지급 ID는 이후 Todo 수정·완료 취소로 바뀌지 않습니다.
-            - grants=[]는 정산 성공·실제 지급 없음입니다. 아이템 이름·자산은 현재 카탈로그 값입니다.
+            - grants=[]는 정산했지만 지급한 아이템이 없다는 뜻입니다.
+            - A등급으로 지급한 아이템이 이후 S등급으로 변경되면 rewardGrade는 A이고 item.grade는 S입니다. item의 이름과 이미지는 현재 값입니다.
             """)
     @ApiResponse(responseCode = "200", description = "확정된 일일 보상 정산 및 실제 지급 결과")
     @ApiResponse(responseCode = "404", description = "해당 날짜의 기존 정산·확정 근거가 없음", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))

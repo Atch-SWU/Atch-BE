@@ -5,7 +5,7 @@ a { color: inherit; text-decoration: none; }
 button, input, select { font: inherit; }
 button { cursor: pointer; border-radius: 10px; padding: 11px 18px; font-weight: 600; }
 button:disabled { opacity: .45; cursor: default; }
-button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, .dropzone:focus-within { outline: 3px solid #f5a98c; outline-offset: 3px; }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible, .dropzone:focus-within { outline: 3px solid #f5a98c; outline-offset: 3px; }
 input, select { display: block; width: 100%; background: #fff; border: 1px solid #d9d6d0; border-radius: 8px; padding: 10px 12px; color: inherit; }
 label { display: block; font-size: 14px; font-weight: 600; }
 label input, label select { margin-top: 6px; }
@@ -41,9 +41,18 @@ h2 { font-size: 19px; margin: 0; letter-spacing: -.02em; }
 .image-placeholder { display: grid; place-items: center; height: 130px; margin-bottom: 10px; background: #f6f4ef; border-radius: 12px; color: #81796f; font-size: 13px; }
 .catalog-card h3 { font-size: 15px; margin: 0 0 6px; overflow-wrap: anywhere; }
 .catalog-card p { color: #81796f; font-size: 13px; margin: 0; }
-.grade-editor { display: flex; align-items: flex-end; gap: 10px; margin-top: 16px; }
-.grade-editor label { flex: 1; min-width: 0; }
-.grade-editor button { white-space: nowrap; padding: 10px; }
+.catalog-editors { display: grid; gap: 12px; margin-top: 16px; }
+.item-editor { display: flex; align-items: flex-end; gap: 10px; }
+.item-editor label { flex: 1; min-width: 0; }
+.item-editor button { white-space: nowrap; padding: 10px; }
+.image-editor { border-top: 1px solid #edeae5; padding-top: 12px; }
+.image-editor summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+.image-editor label { margin-top: 10px; }
+.image-editor input { font-size: 13px; }
+.catalog-card .image-help { margin-top: 8px; }
+.image-editor .replacement-preview { margin: 12px 0 0; }
+.image-editor button { margin-top: 12px; padding: 10px; }
+.image-editor .status.error { color: #ae352c; margin-top: 8px; }
 .catalog-card .management-note { margin-top: 12px; font-size: 12px; }
 .management-actions { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
 .danger { background: #fff; border: 1px solid #d6a59d; color: #a43128; }

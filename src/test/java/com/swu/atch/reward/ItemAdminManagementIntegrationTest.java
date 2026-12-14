@@ -19,19 +19,23 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.MockMvcPrint;
+import org.springframework.http.HttpMethod;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.mock.web.MockPart;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -39,6 +43,7 @@ import java.util.*;
 import java.util.concurrent.*;
 
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.AdditionalMatchers.aryEq;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -64,6 +69,7 @@ class ItemAdminManagementIntegrationTest extends IsolatedAuthIntegrationTest {
     @Autowired PasswordEncoder encoder;
     @Autowired JdbcTemplate jdbc;
     @Autowired PlatformTransactionManager transactions;
+    @Autowired AdminItemPersistenceService persistence;
 
     private final Set<Long> allowed = ConcurrentHashMap.newKeySet();
     private final List<Actor> actors = new ArrayList<>();
@@ -115,7 +121,7 @@ class ItemAdminManagementIntegrationTest extends IsolatedAuthIntegrationTest {
     }
 
     @Test
-    void listExplainsRestrictionsFromEitherOwnershipOrGrantHistory() throws Exception {
+    void listAllowsEditingButBlocksDeletionForEitherOwnershipOrGrantHistory() throws Exception {
         var session = login(actor(true));
         var owner = actor(false);
         var unused = item(ItemGrade.A);
@@ -126,10 +132,9 @@ class ItemAdminManagementIntegrationTest extends IsolatedAuthIntegrationTest {
         var list = call(session, get("/api/v1/admin/character-items"), null, 200);
         assertThat(entry(list, unused).path("gradeEditable").asBoolean()).isTrue();
         for (var used : List.of(ownedItem, grantedItem)) {
-            assertThat(entry(list, used).path("gradeEditable").asBoolean()).isFalse();
+            assertThat(entry(list, used).path("gradeEditable").asBoolean()).isTrue();
             assertThat(entry(list, used).path("deletable").asBoolean()).isFalse();
             assertThat(entry(list, used).path("modificationBlockedReason").asText()).contains("보유", "지급 중지");
-            assertThat(call(session, patch(path(used) + "/grade"), "{\"grade\":\"S\"}", 409).path("code").asText()).isEqualTo("ITEM_IN_USE");
             assertThat(call(session, delete(path(used)), null, 409).path("code").asText()).isEqualTo("ITEM_IN_USE");
             assertThat(items.findById(used.getId()).orElseThrow().getGrade()).isEqualTo(ItemGrade.A);
         }
@@ -144,9 +149,124 @@ class ItemAdminManagementIntegrationTest extends IsolatedAuthIntegrationTest {
         assertThat(entry(call(session, get("/api/v1/admin/character-items"), null, 200), item).path("deletable").asBoolean()).isTrue();
         grant(owner, item, true);
         call(session, delete(path(item)), null, 409);
-        call(session, patch(path(item) + "/grade"), "{\"grade\":\"S\"}", 409);
         assertThat(grants.findAllByUser_IdAndRewardDateOrderByRewardGradeAsc(owner.user().getId(), yesterday())).hasSize(1);
         verifyNoInteractions(storage);
+    }
+
+    @Test
+    void editsOwnedItemWhilePreservingEquipmentAndTheOriginalRewardGrade() throws Exception {
+        var session = login(actor(true));
+        var owner = actor(false);
+        var nextOwner = actor(false);
+        var item = item(ItemGrade.A);
+        grant(owner, item, true);
+        var slot = equipped.saveAndFlush(UserEquippedItem.equip(owner.user(), item, Instant.now()));
+
+        var renamed = call(session, patch(path(item) + "/name"), "{\"name\":\"  새 요리사 모자  \"}", 200);
+        assertThat(renamed.at("/item/name").asText()).isEqualTo("새 요리사 모자");
+        assertThat(renamed.at("/item/grade").asText()).isEqualTo("A");
+        assertThat(renamed.at("/item/assetKey").asText()).isEqualTo(item.getAssetKey());
+        var regraded = call(session, patch(path(item) + "/grade"), "{\"grade\":\"S\"}", 200);
+        assertThat(regraded.at("/item/name").asText()).isEqualTo("새 요리사 모자");
+        assertThat(regraded.at("/item/grade").asText()).isEqualTo("S");
+
+        var replacement = imageFile(0xff43a549);
+        var edited = call(session, imageReplacement(item, replacement), null, 200);
+        String newKey = edited.at("/item/assetKey").asText();
+        String newUrl = edited.at("/item/assetUrl").asText();
+        assertThat(newKey).startsWith("item/accessory/catalog-" + item.getId() + "/").isNotEqualTo(item.getAssetKey());
+        assertThat(newUrl).isEqualTo("https://assets.atch.cloud/" + newKey);
+        assertThat(edited.at("/item/id").asLong()).isEqualTo(item.getId());
+        assertThat(edited.at("/item/grade").asText()).isEqualTo("S");
+        assertThat(edited.at("/item/name").asText()).isEqualTo("새 요리사 모자");
+        var saved = items.findById(item.getId()).orElseThrow();
+        assertThat(saved.getItemCode()).isEqualTo(item.getItemCode());
+        assertThat(saved.getAssetSha256()).isEqualTo(HexFormat.of().formatHex(
+                java.security.MessageDigest.getInstance("SHA-256").digest(replacement.getBytes())));
+        assertThat(saved.isActive()).isTrue();
+        verify(storage).put(eq(newKey), aryEq(replacement.getBytes()), eq("image/png"));
+        verify(storage, never()).delete(anyString());
+
+        var appItem = appGet(owner, "/api/v1/character/items/" + item.getId());
+        assertThat(appItem.path("assetUrl").asText()).isEqualTo(newUrl);
+        assertThat(appItem.path("grade").asText()).isEqualTo("S");
+        var ownedPage = appGet(owner, "/api/v1/character/items?grade=S");
+        assertThat(ownedPage.path("items").get(0).at("/item/assetUrl").asText()).isEqualTo(newUrl);
+        var equippedItem = appGet(owner, "/api/v1/character").at("/slots/3/item");
+        assertThat(equippedItem.path("id").asLong()).isEqualTo(item.getId());
+        assertThat(equippedItem.path("assetUrl").asText()).isEqualTo(newUrl);
+        assertThat(equipped.findById(slot.getId())).isPresent();
+        var pastGrant = appGet(owner, "/api/v1/rewards/settlements/" + yesterday()).path("grants").get(0);
+        assertThat(pastGrant.path("rewardGrade").asText()).isEqualTo("A");
+        assertThat(pastGrant.at("/item/grade").asText()).isEqualTo("S");
+        assertThat(pastGrant.at("/item/assetUrl").asText()).isEqualTo(newUrl);
+
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            assertThat(items.findActiveUnownedForGrant(nextOwner.user().getId(), ItemGrade.A)).isEmpty();
+            assertThat(items.findActiveUnownedForGrant(nextOwner.user().getId(), ItemGrade.S))
+                    .extracting(CharacterItem::getId).containsExactly(item.getId());
+            assertThat(items.findActiveUnownedForGrant(owner.user().getId(), ItemGrade.S)).isEmpty();
+        });
+        grant(nextOwner, item, true);
+        assertThat(appGet(nextOwner, "/api/v1/rewards/settlements/" + yesterday())
+                .at("/grants/0/rewardGrade").asText()).isEqualTo("S");
+        assertThat(call(session, delete(path(item)), null, 409).path("code").asText()).isEqualTo("ITEM_IN_USE");
+    }
+
+    @Test
+    void replacesALegacyImageWithoutCreatingARegistrationCode() throws Exception {
+        var session = login(actor(true));
+        var item = items.saveAndFlush(CharacterItem.builder().name("이전 모자").grade(ItemGrade.A)
+                .category(ItemCategory.ACCESSORY).assetKey("캐릭터-모자").build());
+        itemIds.add(item.getId());
+        var result = call(session, imageReplacement(item, imageFile(0xff2484bc)), null, 200);
+        var stored = items.findById(item.getId()).orElseThrow();
+        assertThat(stored.getItemCode()).isNull();
+        assertThat(stored.getAssetSha256()).hasSize(64);
+        assertThat(result.at("/item/assetUrl").asText()).isEqualTo("https://assets.atch.cloud/" + stored.getAssetKey());
+        verify(storage, never()).delete(anyString());
+
+        assertThat(call(session, delete(path(item)), null, 200).path("imageCleanupStatus").asText()).isEqualTo("DELETED");
+        verify(storage).delete(stored.getAssetKey());
+        verify(storage, never()).delete(item.getAssetKey());
+    }
+
+    @Test
+    void keepsTheOldImageWhenUploadingItsReplacementFails() throws Exception {
+        var session = login(actor(true));
+        var item = item(ItemGrade.A);
+        doThrow(new IllegalStateException("test storage failure")).when(storage).put(anyString(), any(), anyString());
+        var result = call(session, imageReplacement(item, imageFile(0xffab5c25)), null, 503);
+        assertThat(result.path("code").asText()).isEqualTo("ITEM_IMAGE_UPLOAD_UNAVAILABLE");
+        assertThat(items.findById(item.getId()).orElseThrow().getAssetKey()).isEqualTo(item.getAssetKey());
+        var attemptedKey = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(storage).put(attemptedKey.capture(), any(), eq("image/png"));
+        verify(storage).delete(attemptedKey.getValue());
+        verify(storage, never()).delete(item.getAssetKey());
+    }
+
+    @Test
+    void protectsTheImageAnotherOperatorSavedDuringUpload() throws Exception {
+        var session = login(actor(true));
+        var other = actor(true);
+        var item = item(ItemGrade.A);
+        var winningKey = "item/accessory/catalog-" + item.getId() + "/winning-image.png";
+        doAnswer(upload -> {
+            persistence.replaceImage(new AdminPrincipal(other.user().getId(), credentials.stamp(other.account())),
+                    item.getId(), item.getAssetKey(), winningKey, "c".repeat(64));
+            return null;
+        }).when(storage).put(anyString(), any(), anyString());
+
+        var image = imageFile(0xffdb8c21);
+        var conflict = call(session, imageReplacement(item, image), null, 409);
+        assertThat(conflict.path("code").asText()).isEqualTo("ITEM_IMAGE_CHANGED");
+        assertThat(items.findById(item.getId()).orElseThrow().getAssetKey()).isEqualTo(winningKey);
+        call(session, imageReplacement(item, image), null, 409);
+        var attemptedKey = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(storage).put(attemptedKey.capture(), any(), eq("image/png"));
+        verify(storage).delete(attemptedKey.getValue());
+        verify(storage, never()).delete(item.getAssetKey());
+        verify(storage, never()).delete(winningKey);
     }
 
     @Test
@@ -230,7 +350,7 @@ class ItemAdminManagementIntegrationTest extends IsolatedAuthIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"grade", "active", "delete"})
+    @ValueSource(strings = {"name", "grade", "image", "active", "delete"})
     void requiresOperatorSessionAndCsrfForEveryMutation(String action) throws Exception {
         var operator = actor(true);
         var session = login(operator);
@@ -254,7 +374,15 @@ class ItemAdminManagementIntegrationTest extends IsolatedAuthIntegrationTest {
             call(session, patch(path(item) + "/grade"), content, 400);
         }
         for (String content : List.of("{}", "{\"active\":null}")) call(session, patch(path(item) + "/active"), content, 400);
-        for (String action : List.of("grade", "active", "delete")) {
+        for (String content : List.of("{}", "{\"name\":\"   \"}", json.writeValueAsString(Map.of("name", "모".repeat(101))))) {
+            call(session, patch(path(item) + "/name"), content, 400);
+        }
+        var fakeImage = new MockMultipartFile("file", "not-an-image.png", "image/png", new byte[]{1, 2, 3});
+        call(session, imageReplacement(item, fakeImage), null, 400);
+        call(session, multipart(HttpMethod.PUT, path(item) + "/image").file(imageFile(0xff4488aa)), null, 400);
+        call(session, multipart(HttpMethod.PUT, path(item) + "/image").file(imageFile(0xff4488aa))
+                .part(new MockPart("expectedAssetKey", " ".getBytes(StandardCharsets.UTF_8))), null, 400);
+        for (String action : List.of("name", "grade", "image", "active", "delete")) {
             var missing = CharacterItem.builder().name("없음").grade(ItemGrade.A).category(ItemCategory.EYES).assetKey("missing").build();
             org.springframework.test.util.ReflectionTestUtils.setField(missing, "id", Long.MAX_VALUE);
             call(session, mutation(missing, action), null, 404);
@@ -296,9 +424,11 @@ class ItemAdminManagementIntegrationTest extends IsolatedAuthIntegrationTest {
             assertThatThrownBy(() -> modification.get(300, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
             release.countDown();
             grant.get(10, TimeUnit.SECONDS);
-            assertThat(modification.get(10, TimeUnit.SECONDS).getStatus()).isEqualTo(action.equals("active") ? 200 : 409);
-            assertThat(items.findById(item.getId()).orElseThrow().getGrade()).isEqualTo(ItemGrade.A);
+            assertThat(modification.get(10, TimeUnit.SECONDS).getStatus()).isEqualTo(action.equals("delete") ? 409 : 200);
+            assertThat(items.findById(item.getId()).orElseThrow().getGrade()).isEqualTo(action.equals("grade") ? ItemGrade.S : ItemGrade.A);
             assertThat(owned.existsByUser_IdAndCharacterItem_Id(owner.user().getId(), item.getId())).isTrue();
+            assertThat(grants.findAllByUser_IdAndRewardDateOrderByRewardGradeAsc(owner.user().getId(), yesterday())
+                    .getFirst().getRewardGrade()).isEqualTo(ItemGrade.A);
             verifyNoInteractions(storage);
         } finally {
             release.countDown();
@@ -310,15 +440,19 @@ class ItemAdminManagementIntegrationTest extends IsolatedAuthIntegrationTest {
     @Test
     void documentsTheSessionCsrfRestrictionsAndCleanupResultInOpenApi() throws Exception {
         var api = body(mvc.perform(get("/v3/api-docs")).andReturn().getResponse());
-        for (String suffix : List.of("~1grade/patch", "~1active/patch", "/delete")) {
+        for (String suffix : List.of("~1name/patch", "~1grade/patch", "~1image/put", "~1active/patch", "/delete")) {
             var operation = api.at("/paths/~1api~1v1~1admin~1character-items~1{itemId}" + suffix);
             assertThat(operation.path("security").toString()).contains("adminSession").doesNotContain("bearerAuth");
             assertThat(operation.path("parameters").toString()).contains("X-CSRF-TOKEN");
             assertThat(operation.path("responses").has("404")).isTrue();
         }
+        var imageRequest = api.at("/paths/~1api~1v1~1admin~1character-items~1{itemId}~1image/put/requestBody/content/multipart~1form-data/schema");
+        assertThat(imageRequest.at("/properties/file/format").asText()).isEqualTo("binary");
+        assertThat(imageRequest.at("/properties/expectedAssetKey/type").asText()).isEqualTo("string");
         assertThat(api.at("/components/schemas/AdminItemDeletionResponse/properties/imageCleanupStatus").toString()).contains("PENDING");
         assertThat(api.at("/components/schemas/AdminItemManagementResponse/properties").has("gradeEditable")).isTrue();
-        var file = java.nio.file.Path.of("build/verification/item-admin-management-20261214/openapi.json");
+        assertThat(api.at("/components/schemas/RewardGrantResponse/properties/rewardGrade/description").asText()).contains("지급 당시");
+        var file = java.nio.file.Path.of("build/verification/item-admin-fix-20261214/openapi.json");
         java.nio.file.Files.createDirectories(file.getParent());
         java.nio.file.Files.writeString(file, api.toPrettyString());
     }
@@ -336,6 +470,19 @@ class ItemAdminManagementIntegrationTest extends IsolatedAuthIntegrationTest {
         var output = new java.io.ByteArrayOutputStream();
         javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(2, 2, java.awt.image.BufferedImage.TYPE_INT_ARGB), "png", output);
         return output.toByteArray();
+    }
+
+    private MockMultipartFile imageFile(int color) throws Exception {
+        var output = new java.io.ByteArrayOutputStream();
+        var image = new java.awt.image.BufferedImage(2, 2, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        image.setRGB(0, 0, color);
+        javax.imageio.ImageIO.write(image, "png", output);
+        return new MockMultipartFile("file", "hat.png", "image/png", output.toByteArray());
+    }
+
+    private AbstractMockHttpServletRequestBuilder<?> imageReplacement(CharacterItem item, MockMultipartFile file) {
+        return multipart(HttpMethod.PUT, path(item) + "/image").file(file)
+                .part(new MockPart("expectedAssetKey", item.getAssetKey().getBytes(StandardCharsets.UTF_8)));
     }
 
     private Actor actor(boolean operator) {
@@ -365,15 +512,17 @@ class ItemAdminManagementIntegrationTest extends IsolatedAuthIntegrationTest {
         return (MockHttpSession) result.getRequest().getSession(false);
     }
 
-    private MockHttpServletRequestBuilder mutation(CharacterItem item, String action) {
+    private AbstractMockHttpServletRequestBuilder<?> mutation(CharacterItem item, String action) throws Exception {
         return switch (action) {
+            case "name" -> patch(path(item) + "/name").contentType("application/json").content("{\"name\":\"검증 이름\"}");
             case "grade" -> patch(path(item) + "/grade").contentType("application/json").content("{\"grade\":\"S\"}");
+            case "image" -> imageReplacement(item, imageFile(0xff2484bc));
             case "active" -> patch(path(item) + "/active").contentType("application/json").content("{\"active\":false}");
             default -> delete(path(item));
         };
     }
 
-    private JsonNode call(MockHttpSession session, MockHttpServletRequestBuilder request, String content, int expected) throws Exception {
+    private JsonNode call(MockHttpSession session, AbstractMockHttpServletRequestBuilder<?> request, String content, int expected) throws Exception {
         request.session(session).with(csrf());
         if (content != null) request.contentType("application/json").content(content);
         var response = mvc.perform(request).andReturn().getResponse();
@@ -382,6 +531,11 @@ class ItemAdminManagementIntegrationTest extends IsolatedAuthIntegrationTest {
     }
 
     private JsonNode body(MockHttpServletResponse response) throws Exception { return json.readTree(response.getContentAsString()); }
+    private JsonNode appGet(Actor actor, String path) throws Exception {
+        var response = mvc.perform(get(path).header("Authorization", bearer(actor))).andReturn().getResponse();
+        assertThat(response.getStatus()).as(response.getContentAsString()).isEqualTo(200);
+        return body(response);
+    }
     private String path(CharacterItem item) { return "/api/v1/admin/character-items/" + item.getId(); }
     private LocalDate yesterday() { return LocalDate.now(ZoneId.of("Asia/Seoul")).minusDays(1); }
     private String bearer(Actor actor) { return "Bearer " + jwt.issueAccessToken(actor.user().getId(), credentials.stamp(actor.account())); }

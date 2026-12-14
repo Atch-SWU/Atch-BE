@@ -2,6 +2,7 @@ package com.swu.atch.reward.admin;
 
 import com.swu.atch.common.exception.BusinessException;
 import com.swu.atch.common.exception.ErrorCode;
+import com.swu.atch.reward.asset.CharacterAssetProperties;
 import com.swu.atch.reward.asset.CharacterAssetStorage;
 import com.swu.atch.reward.asset.CharacterAssetUrls;
 import com.swu.atch.reward.domain.CharacterItem;
@@ -13,9 +14,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.Map;
@@ -31,6 +34,7 @@ public class AdminItemManagementService {
     private final RewardResponses responses;
     private final CharacterAssetUrls assetUrls;
     private final ObjectProvider<CharacterAssetStorage> storage;
+    private final CharacterAssetProperties assetProperties;
 
     @Transactional(readOnly = true)
     public AdminItemPageResponse list(int page, int size) {
@@ -46,14 +50,62 @@ public class AdminItemManagementService {
         return describe(persistence.changeGrade(principal, id, grade));
     }
 
+    public AdminItemManagementResponse rename(AdminPrincipal principal, Long id, String name) {
+        return describe(persistence.rename(principal, id, name));
+    }
+
     public AdminItemManagementResponse changeActive(AdminPrincipal principal, Long id, boolean active) {
         return describe(persistence.changeActive(principal, id, active));
+    }
+
+    public AdminItemManagementResponse replaceImage(AdminPrincipal principal, Long id, String expectedAssetKey, MultipartFile file) {
+        var target = persistence.imageEditTarget(principal, id, expectedAssetKey);
+        var image = AdminItemImage.read(file);
+        var store = storage.getIfAvailable();
+        if (store == null) {
+            throw new AdminItemException(HttpStatus.SERVICE_UNAVAILABLE, "ITEM_STORAGE_UNAVAILABLE",
+                    "이미지 저장소 설정을 확인해 주세요.");
+        }
+        String newAssetKey = image.newStorageKey(assetProperties.keyPrefix(), target.getCategory(), "catalog-" + id);
+
+        try {
+            store.put(newAssetKey, image.bytes(), image.contentType());
+        } catch (RuntimeException ex) {
+            // DB에 반영하기 전이므로 이번 요청이 생성한 키만 정리할 수 있다.
+            discardNewUpload(store, newAssetKey);
+            log.warn("아이템 이미지 업로드 실패. 아이템 ID={}, 원인={}", id, ex.getClass().getSimpleName());
+            throw new AdminItemException(HttpStatus.SERVICE_UNAVAILABLE, "ITEM_IMAGE_UPLOAD_UNAVAILABLE",
+                    "새 이미지를 저장하지 못했습니다. 기존 이미지를 유지했습니다.");
+        }
+
+        CharacterItem updated;
+        try {
+            updated = persistence.replaceImage(principal, id, expectedAssetKey, newAssetKey, image.sha256());
+        } catch (AdminItemException | BusinessException ex) {
+            discardNewUpload(store, newAssetKey);
+            throw ex;
+        } catch (RuntimeException ex) {
+            // 커밋 응답을 받지 못하면 새 이미지도 이미 사용 중일 수 있다.
+            log.warn("이미지 교체 결과 확인 필요. 아이템 ID={}, 새 이미지 키={}, 원인={}",
+                    id, newAssetKey, ex.getClass().getSimpleName());
+            throw ex;
+        }
+        // 새 응답은 새 URL을 사용하며, 이전 URL을 가져간 앱도 파일을 계속 읽을 수 있다.
+        return describe(updated);
+    }
+
+    private void discardNewUpload(CharacterAssetStorage store, String key) {
+        try {
+            store.delete(key);
+        } catch (RuntimeException ex) {
+            log.warn("교체하지 못한 이미지 정리 보류. 이미지 키={}, 원인={}", key, ex.getClass().getSimpleName());
+        }
     }
 
     public AdminItemDeletionResponse delete(AdminPrincipal principal, Long id) {
         // 별도 Bean의 트랜잭션이 커밋된 뒤에만 이미지에 접근한다. 커밋 결과가 불명확하면 여기로 진행하지 않는다.
         var deleted = persistence.delete(principal, id);
-        if (!deleted.registeredUpload() || assetUrls.resolve(deleted.assetKey()) == null) {
+        if (!deleted.managedUpload() || assetUrls.resolve(deleted.assetKey()) == null) {
             return deleted(deleted.id(), "NOT_MANAGED", "아이템을 삭제했습니다. 운영진 업로드 파일이 아닌 이미지는 보존했습니다.");
         }
         try {
@@ -76,8 +128,8 @@ public class AdminItemManagementService {
     }
 
     private AdminItemManagementResponse describe(CharacterItem item, boolean inUse) {
-        return new AdminItemManagementResponse(item.getItemCode(), responses.item(item), !inUse, !inUse,
-                inUse ? AdminItemPersistenceService.IN_USE_MESSAGE : null);
+        return new AdminItemManagementResponse(item.getItemCode(), responses.item(item), true, !inUse,
+                inUse ? AdminItemPersistenceService.DELETE_BLOCKED_MESSAGE : null);
     }
 
     private AdminItemDeletionResponse deleted(Long id, String status, String message) {

@@ -1,6 +1,7 @@
 "use strict";
 
 const categoryNames = { COLOR: "색상", BACKGROUND: "배경", EYES: "눈", ACCESSORY: "액세서리" };
+const catalogPreviews = new Set();
 let csrf;
 let selected = [];
 let submitting = false;
@@ -67,7 +68,7 @@ function addFiles(files) {
     showStatus("status", "한 번에 최대 20개, 전체 20MB까지 선택할 수 있습니다.", "error");
     return;
   }
-  if (incoming.some(file => !["image/png", "image/jpeg"].includes(file.type) || !file.size || file.size > 2 * 1024 * 1024)) {
+  if (incoming.some(file => !validImageFile(file))) {
     showStatus("status", "PNG·JPEG 파일을 선택해 주세요. 한 장당 최대 2MB입니다.", "error");
     return;
   }
@@ -90,6 +91,10 @@ function addFiles(files) {
   updateSelection();
 }
 
+function validImageFile(file) {
+  return ["image/png", "image/jpeg"].includes(file.type) && file.size > 0 && file.size <= 2 * 1024 * 1024;
+}
+
 function updateCatalogNavigation() {
   const busy = catalogLoading || managementBusy || submitting;
   document.getElementById("catalog").inert = busy;
@@ -108,9 +113,13 @@ async function manageItem(entry, action, method, body, confirmation, successMess
   let kind = "success";
   try {
     const headers = { [csrf.headerName]: csrf.token };
-    if (body !== undefined) headers["Content-Type"] = "application/json";
+    let payload = body;
+    if (body !== undefined && !(body instanceof FormData)) {
+      headers["Content-Type"] = "application/json";
+      payload = JSON.stringify(body);
+    }
     const response = await fetch(`/api/v1/admin/character-items/${entry.item.id}${action}`, {
-      method, credentials: "same-origin", headers, body: body === undefined ? undefined : JSON.stringify(body)
+      method, credentials: "same-origin", headers, body: payload
     });
     const result = await readResponse(response);
     message = result.message || successMessage;
@@ -129,32 +138,41 @@ async function manageItem(entry, action, method, body, confirmation, successMess
 
 function appendManagementControls(card, entry) {
   const item = entry.item;
-  const label = document.createElement("label");
-  label.textContent = "보상 등급";
-  const select = document.createElement("select");
+  const editors = document.getElementById("catalog-editors-template").content.firstElementChild.cloneNode(true);
+
+  const nameForm = editors.querySelector('[data-edit="name"]');
+  const nameInput = nameForm.elements.namedItem("name");
+  const saveName = nameForm.querySelector("button");
+  nameInput.value = item.name;
+  nameInput.setAttribute("aria-label", `${item.name} 아이템 이름`);
+  nameInput.addEventListener("input", () => {
+    const name = nameInput.value.trim();
+    saveName.disabled = !name || name === item.name;
+  });
+  nameForm.addEventListener("submit", event => {
+    event.preventDefault();
+    if (saveName.disabled) return;
+    const name = nameInput.value.trim();
+    manageItem(entry, "/name", "PATCH", { name },
+      `아이템 이름을 변경할까요?\n‘${item.name}’ → ‘${name}’`, "아이템 이름을 변경했습니다.");
+  });
+
+  const gradeForm = editors.querySelector('[data-edit="grade"]');
+  const select = gradeForm.elements.namedItem("grade");
+  const saveGrade = gradeForm.querySelector("button");
+  select.value = item.grade;
   select.setAttribute("aria-label", `${item.name} 보상 등급`);
   select.disabled = !entry.gradeEditable;
-  for (const grade of ["B", "A", "S"]) {
-    const option = document.createElement("option");
-    option.value = grade;
-    option.textContent = `${grade}등급`;
-    option.selected = grade === item.grade;
-    select.append(option);
-  }
-  label.append(select);
-  const save = document.createElement("button");
-  save.type = "button";
-  save.className = "secondary";
-  save.textContent = "등급 저장";
-  save.dataset.action = "grade";
-  save.disabled = true;
-  select.addEventListener("change", () => { save.disabled = !entry.gradeEditable || select.value === item.grade; });
-  save.addEventListener("click", () => manageItem(entry, "/grade", "PATCH", { grade: select.value },
-    `‘${item.name}’의 보상 등급을 ${item.grade}에서 ${select.value}로 변경할까요?`, "보상 등급을 변경했습니다."));
-  const gradeEditor = document.createElement("div");
-  gradeEditor.className = "grade-editor";
-  gradeEditor.append(label, save);
-  card.append(gradeEditor);
+  select.addEventListener("change", () => { saveGrade.disabled = !entry.gradeEditable || select.value === item.grade; });
+  gradeForm.addEventListener("submit", event => {
+    event.preventDefault();
+    if (saveGrade.disabled) return;
+    manageItem(entry, "/grade", "PATCH", { grade: select.value },
+      `‘${item.name}’의 보상 등급을 ${item.grade}에서 ${select.value}로 변경할까요?`, "보상 등급을 변경했습니다.");
+  });
+
+  connectImageEditor(editors.querySelector('[data-edit="image"]'), entry);
+  card.append(editors);
   if (entry.modificationBlockedReason) {
     const reason = document.createElement("p");
     reason.className = "management-note";
@@ -184,6 +202,60 @@ function appendManagementControls(card, entry) {
   card.append(actions);
 }
 
+function connectImageEditor(form, entry) {
+  const item = entry.item;
+  const input = form.elements.namedItem("file");
+  input.setAttribute("aria-label", `${item.name} 새 이미지`);
+  const preview = form.querySelector("img");
+  const status = form.querySelector(".status");
+  const saveImage = form.querySelector("button");
+  let previewUrl;
+
+  input.addEventListener("change", () => {
+    if (previewUrl) {
+      URL.revokeObjectURL(previewUrl);
+      catalogPreviews.delete(previewUrl);
+      previewUrl = undefined;
+    }
+    preview.hidden = true;
+    preview.removeAttribute("src");
+    saveImage.disabled = true;
+    status.textContent = "";
+    const file = input.files[0];
+    if (!file) return;
+    if (!validImageFile(file)) {
+      status.className = "status error";
+      status.textContent = "2MB 이하의 PNG·JPEG 이미지를 선택해 주세요.";
+      input.value = "";
+      return;
+    }
+
+    previewUrl = URL.createObjectURL(file);
+    catalogPreviews.add(previewUrl);
+    preview.src = previewUrl;
+  });
+
+  preview.addEventListener("load", () => {
+    preview.hidden = false;
+    saveImage.disabled = false;
+  });
+  preview.addEventListener("error", () => {
+    if (!previewUrl) return;
+    status.className = "status error";
+    status.textContent = "이미지 미리보기를 불러오지 못했습니다. 다른 파일을 선택해 주세요.";
+  });
+
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    if (saveImage.disabled || !input.files.length) return;
+    const data = new FormData();
+    data.append("expectedAssetKey", item.assetKey);
+    data.append("file", input.files[0]);
+    manageItem(entry, "/image", "PUT", data,
+      `‘${item.name}’의 이미지를 미리보기의 파일로 교체할까요?`, "아이템 이미지를 교체했습니다.");
+  });
+}
+
 async function loadCatalog() {
   catalogLoading = true;
   updateCatalogNavigation();
@@ -196,6 +268,8 @@ async function loadCatalog() {
       return await loadCatalog();
     }
     const catalog = document.getElementById("catalog");
+    catalogPreviews.forEach(url => URL.revokeObjectURL(url));
+    catalogPreviews.clear();
     catalog.replaceChildren();
     for (const entry of result.items) {
       const item = entry.item;

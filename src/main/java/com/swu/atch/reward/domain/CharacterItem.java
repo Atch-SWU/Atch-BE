@@ -47,7 +47,8 @@ public class CharacterItem {
     @Column(name = "item_code", length = 80, unique = true, updatable = false)
     private String itemCode;
 
-    @Column(name = "asset_sha256", length = 64, updatable = false)
+    // 현재 이미지의 해시다. 예전 아이템도 운영진 화면에서 이미지를 교체하면 채워진다.
+    @Column(name = "asset_sha256", length = 64)
     private String assetSha256;
 
     // 신규 보상 지급 가능 여부
@@ -69,49 +70,67 @@ public class CharacterItem {
             ItemCategory category,
             String assetKey
     ) {
-        if (name == null || name.isBlank()
-                || name.length() > 100) {
-            throw new IllegalArgumentException(
-                    "아이템 이름은 1~100자의 공백이 아닌 문자열이어야 합니다."
-            );
-        }
-
-        if (assetKey == null || assetKey.isBlank()
-                || assetKey.length() > 500) {
-            throw new IllegalArgumentException(
-                    "아이템 자산 키는 1~500자의 공백이 아닌 문자열이어야 합니다."
-            );
-        }
-
         this.grade = Objects.requireNonNull(
                 grade, "아이템 등급은 필수입니다."
         );
         this.category = Objects.requireNonNull(
                 category, "아이템 카테고리는 필수입니다."
         );
-        this.name = name.trim();
-        this.assetKey = assetKey.trim();
+        this.name = checkedName(name);
+        this.assetKey = checkedAssetKey(assetKey);
         this.active = true;
     }
 
     public static CharacterItem register(String itemCode, String name, ItemGrade grade,
             ItemCategory category, String assetKey, String assetSha256) {
-        if (itemCode == null || !itemCode.matches("[a-z0-9][a-z0-9-]{0,79}")
-                || assetSha256 == null || !assetSha256.matches("[a-f0-9]{64}")) {
-            throw new IllegalArgumentException("아이템 등록 코드와 이미지 해시를 확인해주세요.");
+        if (itemCode == null || !itemCode.matches("[a-z0-9][a-z0-9-]{0,79}")) {
+            throw new IllegalArgumentException("아이템 등록 코드를 확인해 주세요.");
         }
         var item = new CharacterItem(name, grade, category, assetKey);
         item.itemCode = itemCode;
-        item.assetSha256 = assetSha256;
+        item.assetSha256 = checkedImageHash(assetSha256);
         return item;
     }
 
-    // 보유·지급 기록과 잠금은 운영진 서비스에서 확인한다.
+    public void rename(String name) {
+        this.name = checkedName(name);
+    }
+
+    // 지급 기록의 등급은 지급 시점에 확정하고, 여기서는 이후 지급에 사용할 등급을 바꾼다.
     public void changeGrade(ItemGrade grade) {
         this.grade = Objects.requireNonNull(grade, "아이템 등급은 필수입니다.");
     }
 
     public void changeActive(boolean active) {
         this.active = active;
+    }
+
+    public void replaceImage(String assetKey, String assetSha256) {
+        String newKey = checkedAssetKey(assetKey);
+        String newHash = checkedImageHash(assetSha256);
+        this.assetKey = newKey;
+        this.assetSha256 = newHash;
+    }
+
+    private static String checkedName(String name) {
+        String trimmedName = name == null ? "" : name.trim();
+        if (trimmedName.isBlank() || trimmedName.length() > 100 || trimmedName.indexOf('\0') >= 0) {
+            throw new IllegalArgumentException("아이템 이름을 1~100자로 입력해 주세요.");
+        }
+        return trimmedName;
+    }
+
+    private static String checkedAssetKey(String assetKey) {
+        if (assetKey == null || assetKey.isBlank() || assetKey.length() > 500) {
+            throw new IllegalArgumentException("아이템 자산 키는 1~500자의 공백이 아닌 문자열이어야 합니다.");
+        }
+        return assetKey.trim();
+    }
+
+    private static String checkedImageHash(String assetSha256) {
+        if (assetSha256 == null || !assetSha256.matches("[a-f0-9]{64}")) {
+            throw new IllegalArgumentException("아이템 이미지 해시를 확인해 주세요.");
+        }
+        return assetSha256;
     }
 }
