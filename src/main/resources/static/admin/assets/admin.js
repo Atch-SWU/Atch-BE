@@ -5,6 +5,9 @@ let csrf;
 let selected = [];
 let submitting = false;
 let page = 0;
+let catalogLoading = false;
+let managementBusy = false;
+let hasNextPage = false;
 
 function showStatus(id, message, kind = "") {
   const element = document.getElementById(id);
@@ -44,7 +47,7 @@ async function readResponse(response) {
 
 function updateSelection() {
   document.getElementById("selection-count").textContent = selected.length ? `${selected.length}개 선택` : "";
-  document.getElementById("register-button").disabled = !selected.length || submitting || !csrf;
+  document.getElementById("register-button").disabled = !selected.length || submitting || managementBusy || catalogLoading || !csrf;
   document.getElementById("clear-selection").disabled = !selected.length || submitting;
 }
 
@@ -87,11 +90,111 @@ function addFiles(files) {
   updateSelection();
 }
 
+function updateCatalogNavigation() {
+  const busy = catalogLoading || managementBusy || submitting;
+  document.getElementById("catalog").inert = busy;
+  updateSelection();
+  document.getElementById("refresh-catalog").disabled = busy;
+  document.getElementById("previous-page").disabled = busy || page === 0;
+  document.getElementById("next-page").disabled = busy || !hasNextPage;
+}
+
+async function manageItem(entry, action, method, body, confirmation, successMessage) {
+  if (catalogLoading || managementBusy || submitting || !window.confirm(confirmation)) return;
+  managementBusy = true;
+  updateCatalogNavigation();
+  showStatus("catalog-status", "아이템 변경을 처리하고 있습니다.");
+  let message;
+  let kind = "success";
+  try {
+    const headers = { [csrf.headerName]: csrf.token };
+    if (body !== undefined) headers["Content-Type"] = "application/json";
+    const response = await fetch(`/api/v1/admin/character-items/${entry.item.id}${action}`, {
+      method, credentials: "same-origin", headers, body: body === undefined ? undefined : JSON.stringify(body)
+    });
+    const result = await readResponse(response);
+    message = result.message || successMessage;
+    if (result.imageCleanupStatus === "PENDING") kind = "error";
+  } catch (error) {
+    message = `${error.message}\n변경 결과는 새로 조회한 목록에서 확인해 주세요.`;
+    kind = "error";
+    await refreshCsrf().catch(() => {});
+  } finally {
+    managementBusy = false;
+    const loaded = await loadCatalog();
+    if (loaded) showStatus("catalog-status", message, kind);
+    else showStatus("catalog-status", `${message}\n목록을 다시 불러오지 못했습니다. 새로고침해 주세요.`, "error");
+  }
+}
+
+function appendManagementControls(card, entry) {
+  const item = entry.item;
+  const label = document.createElement("label");
+  label.textContent = "보상 등급";
+  const select = document.createElement("select");
+  select.setAttribute("aria-label", `${item.name} 보상 등급`);
+  select.disabled = !entry.gradeEditable;
+  for (const grade of ["B", "A", "S"]) {
+    const option = document.createElement("option");
+    option.value = grade;
+    option.textContent = `${grade}등급`;
+    option.selected = grade === item.grade;
+    select.append(option);
+  }
+  label.append(select);
+  const save = document.createElement("button");
+  save.type = "button";
+  save.className = "secondary";
+  save.textContent = "등급 저장";
+  save.dataset.action = "grade";
+  save.disabled = true;
+  select.addEventListener("change", () => { save.disabled = !entry.gradeEditable || select.value === item.grade; });
+  save.addEventListener("click", () => manageItem(entry, "/grade", "PATCH", { grade: select.value },
+    `‘${item.name}’의 보상 등급을 ${item.grade}에서 ${select.value}로 변경할까요?`, "보상 등급을 변경했습니다."));
+  const gradeEditor = document.createElement("div");
+  gradeEditor.className = "grade-editor";
+  gradeEditor.append(label, save);
+  card.append(gradeEditor);
+  if (entry.modificationBlockedReason) {
+    const reason = document.createElement("p");
+    reason.className = "management-note";
+    reason.textContent = entry.modificationBlockedReason;
+    card.append(reason);
+  }
+  const actions = document.createElement("div");
+  actions.className = "management-actions";
+  const active = document.createElement("button");
+  active.type = "button";
+  active.className = "secondary";
+  active.dataset.action = "active";
+  active.textContent = item.active ? "지급 중지" : "지급 재개";
+  active.addEventListener("click", () => manageItem(entry, "/active", "PATCH", { active: !item.active }, item.active
+    ? `‘${item.name}’의 신규 지급을 중지할까요? 기존 보유와 장착은 유지되고, 미보유 사용자의 목록에서는 숨겨집니다.`
+    : `‘${item.name}’의 신규 지급을 재개할까요? 미보유 사용자의 목록에 다시 표시됩니다.`,
+    item.active ? "신규 지급을 중지했습니다. 기존 보유와 장착은 유지됩니다." : "신규 지급을 재개했습니다."));
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "danger";
+  remove.dataset.action = "delete";
+  remove.textContent = "삭제";
+  remove.disabled = !entry.deletable;
+  remove.addEventListener("click", () => manageItem(entry, "", "DELETE", undefined,
+    `‘${item.name}’ 아이템을 완전히 삭제할까요? 이 작업은 되돌릴 수 없습니다.`, "아이템을 삭제했습니다."));
+  actions.append(active, remove);
+  card.append(actions);
+}
+
 async function loadCatalog() {
+  catalogLoading = true;
+  updateCatalogNavigation();
   showStatus("catalog-status", "목록을 불러오고 있습니다.");
   try {
     const response = await fetch(`/api/v1/admin/character-items?page=${page}&size=20`, { cache: "no-store", credentials: "same-origin" });
     const result = await readResponse(response);
+    if (!result.items.length && page > 0) {
+      page = Math.max(0, Math.ceil(result.totalElements / 20) - 1);
+      return await loadCatalog();
+    }
     const catalog = document.getElementById("catalog");
     catalog.replaceChildren();
     for (const entry of result.items) {
@@ -116,22 +219,27 @@ async function loadCatalog() {
       const name = document.createElement("h3");
       name.textContent = item.name;
       const detail = document.createElement("p");
-      detail.textContent = `${item.grade}등급 · ${categoryNames[item.category]}${item.active ? "" : " · 지급 중지"}`;
+      detail.textContent = `${item.grade}등급 · ${categoryNames[item.category]} · ${item.active ? "지급 중" : "지급 중지"}`;
       card.append(name, detail);
+      appendManagementControls(card, entry);
       catalog.append(card);
     }
+    hasNextPage = result.hasNext;
     showStatus("catalog-status", result.totalElements ? `전체 ${result.totalElements}개` : "등록된 아이템이 없습니다.");
     document.getElementById("page-label").textContent = `${page + 1}페이지`;
-    document.getElementById("previous-page").disabled = page === 0;
-    document.getElementById("next-page").disabled = !result.hasNext;
+    return true;
   } catch (error) {
     showStatus("catalog-status", error.message, "error");
+    return false;
+  } finally {
+    catalogLoading = false;
+    updateCatalogNavigation();
   }
 }
 
 async function registerItems(event) {
   event.preventDefault();
-  if (submitting || !selected.length || !csrf) return;
+  if (submitting || managementBusy || catalogLoading || !selected.length || !csrf) return;
   const metadata = { items: selected.map((item, index) => ({
     itemCode: item.code,
     name: item.row.querySelector('[name="name"]').value.trim(),
@@ -143,6 +251,7 @@ async function registerItems(event) {
   payload.append("metadata", new Blob([JSON.stringify(metadata)], { type: "application/json" }), "metadata.json");
   for (const item of selected) payload.append("files", item.file, item.file.name);
   submitting = true;
+  updateCatalogNavigation();
   document.querySelectorAll(".upload-row input, .upload-row select, .remove-row, #image-files").forEach(element => { element.disabled = true; });
   updateSelection();
   showStatus("status", "이미지를 업로드하고 아이템을 등록하고 있습니다.");
@@ -160,6 +269,7 @@ async function registerItems(event) {
     await refreshCsrf().catch(() => {});
   } finally {
     submitting = false;
+    updateCatalogNavigation();
     document.querySelectorAll(".upload-row input, .upload-row select, .remove-row, #image-files").forEach(element => { element.disabled = false; });
     updateSelection();
   }
