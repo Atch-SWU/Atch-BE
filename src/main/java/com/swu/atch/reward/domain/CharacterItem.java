@@ -33,7 +33,7 @@ public class CharacterItem {
     private String name;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 10, updatable = false)
+    @Column(nullable = false, length = 10)
     private ItemGrade grade;
 
     @Enumerated(EnumType.STRING)
@@ -52,7 +52,7 @@ public class CharacterItem {
 
     // 신규 보상 지급 가능 여부
     @Column(nullable = false)
-    private boolean active; // active=false로 변경하는 메서드는 향후 카탈로그 관리 기능을 구현할 때 추가
+    private boolean active;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
@@ -104,5 +104,14 @@ public class CharacterItem {
         item.itemCode = itemCode;
         item.assetSha256 = assetSha256;
         return item;
+    }
+
+    // 보유·지급 기록과 잠금은 운영진 서비스에서 확인한다.
+    public void changeGrade(ItemGrade grade) {
+        this.grade = Objects.requireNonNull(grade, "아이템 등급은 필수입니다.");
+    }
+
+    public void changeActive(boolean active) {
+        this.active = active;
     }
 }

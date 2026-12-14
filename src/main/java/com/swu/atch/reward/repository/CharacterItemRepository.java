@@ -15,6 +15,7 @@ import org.springframework.data.domain.Pageable;
 import java.time.Instant;
 import java.util.List;
 import java.util.Collection;
+import java.util.Optional;
 
 // 캐릭터 아이템 카탈로그 조회
 public interface CharacterItemRepository
@@ -24,6 +25,26 @@ public interface CharacterItemRepository
 
     // DB 커밋 결과가 불확실할 때 실제 참조 여부를 확인한 뒤 임시 이미지를 정리한다.
     List<CharacterItem> findAllByAssetKeyIn(Collection<String> assetKeys);
+
+    // 정산의 공유 잠금과 경합시켜 지급 여부를 확인하는 동안 후보가 바뀌지 않게 한다.
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select item from CharacterItem item where item.id=:id")
+    Optional<CharacterItem> findByIdForUpdate(@Param("id") Long id);
+
+    interface ManagementUsage {
+        Long getItemId();
+        boolean getInUse();
+    }
+
+    // 목록의 버튼 상태와 쓰기 직전 검사에서 같은 기준을 사용한다.
+    @Query("""
+            select item.id as itemId,
+              case when exists (select owned.id from UserCharacterItem owned where owned.characterItem=item)
+                     or exists (select grant.id from RewardGrant grant where grant.characterItem=item)
+                   then true else false end as inUse
+            from CharacterItem item where item.id in :ids
+            """)
+    List<ManagementUsage> findManagementUsage(@Param("ids") Collection<Long> ids);
 
     interface CatalogRow {
         CharacterItem getItem();
