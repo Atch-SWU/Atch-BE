@@ -114,7 +114,7 @@ body {
 .timer { left: 0; bottom: 0; width: 53.22%; }
 .home { right: 0; top: 0; width: 61.4%; }
 .contents {
-  bottom: 8.7%;
+  bottom: 5.8%;
   left: 5.68%;
   color: #46444c;
   font-size: max(14px, 1.14vw);
@@ -124,7 +124,7 @@ body {
   justify-content: space-between;
   align-items: center;
   gap: 1.5em;
-  min-height: clamp(33px, 4.8vh, 44px);
+  min-height: clamp(32px, 4.65vh, 44px);
 }
 .contents a::after {
   content: "";

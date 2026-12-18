@@ -23,6 +23,7 @@ const edgeDelay = 5_000;
 const resumeDelay = 4_000;
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const modeControl = document.querySelector(".scroll-mode");
+const guestbook = document.getElementById("guestbook");
 const pointers = new Set();
 let scrollMode = reducedMotion.matches ? "manual" : "auto";
 let touching = false;
@@ -42,7 +43,7 @@ function scheduleAutoScroll({ afterInput = false, delay = edgeDelay } = {}) {
   clearTimeout(timer);
   cancelAnimationFrame(frame);
   waitingForIdle = false;
-  if (scrollMode === "manual" || document.hidden || touching || pointers.size) return;
+  if (scrollMode === "manual" || document.hidden || guestbook.open || touching || pointers.size) return;
 
   waitingForIdle = afterInput;
   timer = setTimeout(startAutoScroll, atPageEnd() ? edgeDelay : delay);
@@ -122,3 +123,10 @@ reducedMotion.addEventListener("change", () => {
   }
 });
 window.addEventListener("pageshow", () => scheduleAutoScroll());
+guestbook.addEventListener("guestbook:open", () => scheduleAutoScroll());
+guestbook.addEventListener("close", () => {
+  pointers.clear();
+  touching = false;
+  window.scrollTo({ top: 0, behavior: "instant" });
+  scheduleAutoScroll();
+});

@@ -29,7 +29,7 @@ class FlywayMigrationTest {
             .withReuse(false);
 
     @Test
-    void preservesExistingDataWhenUpgradingThroughV18AndDoesNotReapplyMigrations() throws Exception {
+    void preservesExistingDataWhenUpgradingThroughV19AndDoesNotReapplyMigrations() throws Exception {
         var dataSource = new DriverManagerDataSource(
                 POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
         try (var connection = dataSource.getConnection()) {
@@ -387,7 +387,17 @@ class FlywayMigrationTest {
         assertThrows(org.springframework.dao.DataIntegrityViolationException.class, () ->
                 jdbc.update("update character_items set asset_sha256=null where id=?", legacyItem));
 
-        System.out.println("V3->V9->V10->V11->V12->V13->V14->V15->V16->V17->V18: preserved migration history, existing rows, and historical reward grades; "
+        var historyV18 = jdbc.queryForList("select * from flyway_schema_history order by installed_rank");
+        var v19 = migration(dataSource, "19");
+        assertThat(v19.migrate().migrationsExecuted).isEqualTo(1);
+        v19.validate();
+        assertThat(jdbc.queryForList("select * from flyway_schema_history where version<>'19' order by installed_rank"))
+                .isEqualTo(historyV18);
+        assertThat(jdbc.queryForObject("select count(*) from guestbook_entries", Long.class)).isZero();
+        assertThat(jdbc.queryForList("select to_jsonb(t)::text from reward_grants t order by id", String.class))
+                .containsExactlyElementsOf(beforeV18.get("reward_grants"));
+        assertThat(v19.migrate().migrationsExecuted).isZero();
+        System.out.println("V3->V9->V10->V11->V12->V13->V14->V15->V16->V17->V18->V19: preserved migration history, existing rows, and historical reward grades; "
                 + "legacy recurrence guard verified; rerun migrations=0; "
                 + "database=atch_migration_test; container=" + POSTGRES.getContainerId());
     }

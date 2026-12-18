@@ -34,6 +34,15 @@ h2 { font-size: 19px; margin: 0; letter-spacing: -.02em; }
 .status { margin: 18px 0; color: #81796f; font-size: 14px; white-space: pre-line; }
 .status:empty { display: none; }
 .status.error { color: #ae352c; }
+#guestbook-admin { scroll-margin-top: 20px; }
+#guestbook-admin summary { cursor: pointer; font-size: 19px; font-weight: 600; }
+.guest-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.guest-actions a { color: #aa3912; text-decoration: underline; margin-left: auto; }
+#guestbook-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 16px; }
+#guestbook-list article { max-width: 295px; text-align: center; }
+#guestbook-list img { display: block; width: 100%; background: #ececee; border-radius: 12px; }
+#guestbook-list time { font-size: 14px; color: #625b53; }
+#guestbook-list button { color: #a42e0b; }
 .status.success { color: #37734a; }
 .catalog { display: grid; grid-template-columns: repeat(auto-fill, minmax(245px, 1fr)); gap: 16px; }
 .catalog-card { border: 1px solid #e8e5df; border-radius: 12px; padding: 16px; }

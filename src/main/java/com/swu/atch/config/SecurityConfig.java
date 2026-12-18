@@ -75,8 +75,11 @@ public class SecurityConfig {
                         // 온라인 리플렛
                         .requestMatchers(
                                 HttpMethod.GET,
-                                "/leaflet/**"
+                                "/leaflet/**",
+                                "/api/v1/guestbook",
+                                "/api/v1/guestbook/{id}/image"
                         ).permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/guestbook").permitAll()
                         .anyRequest().authenticated()
                 )
 

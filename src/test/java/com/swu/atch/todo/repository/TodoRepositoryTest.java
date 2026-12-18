@@ -201,7 +201,7 @@ class TodoRepositoryTest {
     @Autowired private RewardGrantRepository grantRepository;
 
     @Test
-    void migratesV1ThroughV18AndValidatesJpaOnTheContainer() throws SQLException {
+    void migratesV1ThroughV19AndValidatesJpaOnTheContainer() throws SQLException {
         assertThat(flyway.getConfiguration().getDataSource()).isSameAs(dataSource);
         try (var connection = dataSource.getConnection()) {
             assertThat(connection.getMetaData().getURL()).isEqualTo(POSTGRES.getJdbcUrl());
@@ -209,21 +209,21 @@ class TodoRepositoryTest {
         }
         assertThat(Arrays.stream(flyway.info().applied())
                 .map(MigrationInfo::getVersion)
-                .map(Object::toString).toList()).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18");
+                .map(Object::toString).toList()).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19");
         flyway.validate();
         assertThat(flyway.info().pending()).isEmpty();
         assertThat(jdbc.queryForList(
                 "SELECT version FROM flyway_schema_history ORDER BY installed_rank", String.class))
-                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18");
+                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19");
         assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM flyway_schema_history WHERE success AND checksum IS NOT NULL
-                """, Long.class)).isEqualTo(18L);
+                """, Long.class)).isEqualTo(19L);
         assertThat(jdbc.queryForObject(
                 "SELECT count(*) FROM pg_extension WHERE extname = 'vector'", Long.class
         )).isEqualTo(1L);
         assertThat(entityManager.getEntityManagerFactory().getProperties())
                 .containsEntry("hibernate.hbm2ddl.auto", "validate");
-        System.out.println("V18 JPA: database=atch_todo_test; container=" + POSTGRES.getContainerId()
+        System.out.println("V19 JPA: database=atch_todo_test; container=" + POSTGRES.getContainerId()
                 + "; PostgreSQL=" + jdbc.queryForObject("SHOW server_version", String.class)
                 + "; vector=" + jdbc.queryForObject(
                 "SELECT extversion FROM pg_extension WHERE extname='vector'", String.class));
@@ -565,6 +565,7 @@ class TodoRepositoryTest {
                 Map.entry("user_character_items", "id:bigint,user_id:bigint,character_item_id:bigint,acquired_at:timestamptz"),
                 Map.entry("user_equipped_items", "id:bigint,user_id:bigint,character_item_id:bigint,category:varchar(20),equipped_at:timestamptz,updated_at:timestamptz"),
                 Map.entry("reward_settlements", "id:bigint,user_id:bigint,reward_date:date,assigned_todo_count:integer,completed_todo_count:integer,completion_rate:numeric(5,2),settled_at:timestamptz"),
+                Map.entry("guestbook_entries", "id:bigint,request_id:uuid,image_key:varchar(100),image_sha256:varchar(64),created_at:timestamptz,deleted_at:timestamptz?"),
                 Map.entry("reward_grants", "id:bigint,user_id:bigint,character_item_id:bigint,reward_date:date,reward_grade:varchar(10),completion_rate:numeric(5,2),granted_at:timestamptz")
         );
         expected.forEach((table, columns) -> {
@@ -583,11 +584,11 @@ class TodoRepositoryTest {
                     .toList();
             assertThat(actual).as(table).containsExactlyInAnyOrder(columns.split(",(?=[a-z_][a-z_0-9]*:)"));
         });
-        assertThat(entityManager.getMetamodel().getEntities()).hasSize(21);
+        assertThat(entityManager.getMetamodel().getEntities()).hasSize(22);
         assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM information_schema.columns
                 WHERE table_schema='public' AND is_identity='YES'
-                """, Long.class)).isEqualTo(18);
+                """, Long.class)).isEqualTo(19);
         assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM pg_constraint c JOIN pg_namespace n ON n.oid=c.connamespace
                 WHERE n.nspname='public' AND c.contype='f' AND c.confdeltype='a'
@@ -644,7 +645,7 @@ class TodoRepositoryTest {
         assertThat(jdbc.queryForList("""
                 SELECT conname FROM pg_constraint c JOIN pg_namespace n ON n.oid=c.connamespace
                 WHERE n.nspname='public' AND c.contype='c'
-                """, String.class)).hasSize(75).contains("ck_todos_estimate_presence",
+                """, String.class)).hasSize(77).contains("guestbook_key_check", "guestbook_digest_check", "ck_todos_estimate_presence",
                         "ck_repeat_patterns_detection_boundary", "ck_repeat_patterns_schedule", "ck_recurrence_rules_schedule", "ck_daily_settlement_date", "ck_timer_switch_state", "ck_timer_switch_distinct", "ck_timer_switch_time", "ck_timer_switch_started", "ck_auth_accounts_provider", "ck_auth_accounts_fields",
                         "ck_repeat_patterns_task_name", "ck_repeat_patterns_frequency",
                         "ck_repeat_patterns_day_of_week", "ck_repeat_patterns_occurrence_count",
@@ -675,6 +676,8 @@ class TodoRepositoryTest {
             while (rs.next()) result.put(rs.getString(1), rs.getString(2));
             return result;
         });
+        assertThat(indexes.get("guestbook_visible_idx")).contains("(id DESC)", "WHERE (deleted_at IS NULL)");
+        assertThat(indexes.get("guestbook_entries_request_id_key")).contains("UNIQUE", "(request_id)");
         assertThat(indexes.get("uq_character_items_id_category")).contains("UNIQUE", "(id, category)");
         assertThat(indexes).doesNotContainKey("uq_character_items_id_grade");
         assertThat(indexes.get("uq_user_character_items_user_item")).contains("UNIQUE", "(user_id, character_item_id)");

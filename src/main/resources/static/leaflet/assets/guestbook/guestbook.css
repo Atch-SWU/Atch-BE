@@ -1,0 +1,144 @@
+@font-face {
+  font-family: Guestbook;
+  src: url("../fonts/PretendardVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+html:has(#guestbook[open]) { overflow: hidden; overscroll-behavior: none; }
+#guestbook, #guestbook dialog { border: 0; padding: 0; color: #2a2a2c; }
+#guestbook {
+  --gb-orange: #f2612d;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: #ececee;
+  font: 400 17px/1.4 Guestbook, "Apple SD Gothic Neo", sans-serif;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+#guestbook [hidden] { display: none; }
+#guestbook img { pointer-events: none; -webkit-user-drag: none; }
+#guestbook button {
+  font: inherit;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: opacity .15s, transform .15s;
+}
+#guestbook button:active { transform: scale(.96); opacity: .65; }
+#guestbook button:disabled { opacity: .33; cursor: default; }
+#guestbook button:focus-visible { outline-color: var(--gb-orange); }
+.gb-stage {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1366px;
+  height: 1024px;
+  transform: translate(-50%, -50%) scale(var(--gb-scale, 1));
+  touch-action: none;
+}
+.gb-stage :is(section, .gb-bg) { position: absolute; inset: 0; width: 100%; height: 100%; }
+.gb-stage button, .gb-character { position: absolute; }
+.gb-character { left: 472.5px; top: 280px; width: 420px; }
+.gb-plus { left: 631px; top: 812px; border-radius: 30px; }
+.gb-plus img { width: 104px; }
+.gb-write canvas {
+  position: absolute;
+  left: 396px;
+  top: 280.5px;
+  width: 580.5px;
+  height: 519.5px;
+  touch-action: none;
+  -webkit-mask: url("mask.png") center/100% 100% no-repeat;
+  mask: url("mask.png") center/100% 100% no-repeat;
+}
+.gb-write button { top: 850px; height: 80px; display: grid; place-items: center; }
+.gb-reset { left: 58px; width: 163px; }
+.gb-save { left: 1161px; width: 147px; }
+.gb-write button img { height: 41px; width: auto; }
+.gb-notice { position: absolute; inset: auto 240px 121px; text-align: center; font-size: 18px; color: #68686b; }
+.gb-slot { width: 312px; height: 279.2px; }
+.gb-slot img { width: 100%; height: 100%; }
+.gb-pager {
+  position: absolute;
+  inset: 932px 140px auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  font-size: 21px;
+  color: #636366;
+}
+#guestbook .gb-pager button { position: static; width: 68px; height: 68px; font-size: 38px; line-height: 1; }
+.gb-pages { display: flex; align-items: center; gap: 8px; min-height: 68px; }
+#guestbook .gb-pages button { width: 30px; height: 60px; display: grid; place-items: center; }
+.gb-pages button::after { content: ""; background: #cfcfcf; width: 14px; height: 14px; border-radius: 50%; }
+.gb-pages [aria-current]::after { background: var(--gb-orange); }
+#guestbook .gb-pages button.gb-retry { width: auto; font-size: 21px; }
+.gb-pages .gb-retry::after { display: none; }
+.gb-tools {
+  display: flex;
+  justify-content: space-between;
+  position: absolute;
+  top: max(env(safe-area-inset-top), 2.5vh);
+  left: 2.6vw;
+  right: 2.6vw;
+  pointer-events: none;
+}
+#guestbook .gb-tools button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12px;
+  min-height: 44px;
+  color: #59595f;
+  font-size: clamp(15px, 1.35vw, 19px);
+  font-weight: 500;
+  pointer-events: auto;
+}
+#guestbook .gb-tools button[hidden] { display: none; }
+#guestbook .gb-status {
+  position: absolute;
+  left: 50%;
+  bottom: max(3vh, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  margin: 0;
+  max-width: 80vw;
+  width: max-content;
+  background: #2a2a2c;
+  color: white;
+  padding: 13px 22px;
+  border-radius: 12px;
+  text-align: center;
+  pointer-events: none;
+}
+#guestbook dialog::backdrop { background: rgb(35 35 39 / 45%); }
+#guestbook .gb-detail { background: transparent; border-radius: 8%; overflow: hidden; }
+#guestbook .gb-detail button {
+  display: block;
+  position: relative;
+  width: min(80vw, 85dvh);
+  aspect-ratio: 385 / 365;
+  background: url("bg3.png") 7.747% 23.52% / 354.805% auto no-repeat;
+}
+.gb-detail img { position: absolute; left: 9.74%; top: 12.05%; width: 81.04%; height: 76.49%; }
+@media (prefers-reduced-motion: no-preference) {
+  .gb-character { animation: gb-bob 2.4s ease-in-out infinite alternate; }
+  .gb-pop img { animation: gb-pop .7s cubic-bezier(.3,1.6,.5,1) both; }
+  .gb-stage section { animation: gb-fade .35s ease; }
+}
+@keyframes gb-bob { to { transform: translateY(-14px) rotate(-1.5deg); } }
+@keyframes gb-pop { from { opacity: 0; transform: scale(.55) rotate(-6deg); } }
+@keyframes gb-fade { from { opacity: 0; } }

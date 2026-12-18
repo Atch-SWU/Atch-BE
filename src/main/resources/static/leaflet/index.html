@@ -9,6 +9,7 @@
   <link rel="icon" type="image/png" href="assets/app-icon.png">
   <link rel="preload" as="font" href="assets/fonts/wordmark.woff2" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="assets/guestbook/guestbook.css">
 </head>
 <body>
   <a class="skip-link" href="#background">본문 바로가기</a>
@@ -37,6 +38,7 @@
       <a href="#about">엣취 소개</a>
       <a href="#flow">이용 흐름</a>
       <a href="#features">주요 기능</a>
+      <a href="#guestbook" aria-haspopup="dialog">방명록</a>
     </nav>
   </header>
 
@@ -380,6 +382,41 @@
       <a href="#top">표지로 돌아가기 ↑</a>
     </div>
   </footer>
+  <dialog id="guestbook" aria-label="엣취 방명록">
+    <div class="gb-stage">
+      <section class="gb-welcome" aria-label="방명록 시작" hidden>
+        <img class="gb-bg" src="assets/guestbook/bg1.png" alt="당신의 축하가 우리의 추억으로. 아래 버튼을 눌러 방명록을 작성해보세요!" loading="lazy">
+        <img class="gb-character" src="assets/guestbook/char.png" alt="" loading="lazy">
+        <button class="gb-plus" aria-label="방명록 작성하기"><img src="assets/guestbook/plus.png" alt=""></button>
+      </section>
+      <section class="gb-write" aria-label="방명록 작성" hidden>
+        <img class="gb-bg" src="assets/guestbook/bg2.png" alt="애플펜슬로 메모지 안에 작성해주세요!" loading="lazy">
+        <canvas width="1161" height="1039" aria-label="손글씨 메모지"></canvas>
+        <p class="gb-notice" aria-live="polite">저장한 메모는 누구나 볼 수 있어요. 개인정보는 적지 말아 주세요.</p>
+        <button class="gb-reset" aria-label="다시 쓰기"><img src="assets/guestbook/reset.png" alt=""></button>
+        <button class="gb-save" aria-label="저장"><img src="assets/guestbook/save.png" alt=""></button>
+      </section>
+      <section class="gb-wall" aria-label="방명록 갤러리" hidden>
+        <img class="gb-bg" src="assets/guestbook/bg3.png" alt="atch!" loading="lazy">
+        <div class="gb-slots"></div>
+        <div class="gb-pager">
+          <button class="gb-prev" aria-label="이전 페이지" hidden>‹</button>
+          <span class="gb-pages" aria-live="polite"></span>
+          <button class="gb-next" aria-label="다음 페이지" hidden>›</button>
+        </div>
+      </section>
+    </div>
+    <div class="gb-tools">
+      <button class="gb-back">‹ 리플렛</button>
+      <button class="gb-gallery" hidden>방명록 모아보기</button>
+      <button class="gb-compose" hidden>＋ 방명록 쓰기</button>
+    </div>
+    <p class="gb-status" role="status" hidden></p>
+    <dialog class="gb-detail" aria-label="방명록 크게 보기">
+      <button aria-label="크게 보기 닫기"><img alt="손글씨 방명록"></button>
+    </dialog>
+  </dialog>
   <script src="stages.js"></script>
+  <script type="module" src="assets/guestbook/guestbook.js"></script>
 </body>
 </html>

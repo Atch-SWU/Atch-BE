@@ -509,7 +509,9 @@ class RewardIntegrationTest extends IsolatedAuthIntegrationTest {
                 assertThat(operation.getValue().path("security").toString()).contains("bearerAuth");
             }
         }
-        assertThat(count).isEqualTo(9); assertThat(api.path("tags").size()).isEqualTo(9);
+        assertThat(count).isEqualTo(9);
+        assertThat(api.path("tags").size()).isEqualTo(11);
+        assertThat(api.path("tags").toString()).contains("10. 전시 방명록", "11. [운영진] 방명록 관리");
         var progress = api.at("/paths/~1api~1v1~1rewards~1progress/get");
         assertThat(progress.path("parameters").isMissingNode()).isTrue();
         var media = progress.at("/responses/200/content/application~1json");
