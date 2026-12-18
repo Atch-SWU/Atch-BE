@@ -27,6 +27,7 @@
   --qr-width: clamp(104px, 9.5vw, 154px);
   --qr-right: max(1.6vw, 16px, env(safe-area-inset-right));
   --qr-bottom: max(1.6vw, 16px, env(safe-area-inset-bottom));
+  --mode-top: max(1.6vw, 16px, env(safe-area-inset-top));
   --left: 5.3vw;
   --right: calc(var(--qr-width) + var(--qr-right) + 2.1vw);
   --bar: clamp(64px, 5.5vw, 84px);
@@ -149,39 +150,168 @@ body {
   z-index: 3;
   right: var(--qr-right);
   width: var(--qr-width);
-  border-radius: 12px;
-  background: white;
-  box-shadow: 0 2px 12px #3b231414, 0 0 0 1px #33221b0d;
+}
+.scroll-mode, .back-to-cover, #scroll-speed {
+  background:
+    linear-gradient(145deg, #ffffffbc, #ffffff20 44%, #ffffff70),
+    var(--glass-tint, rgb(173 168 164 / 20%));
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  backdrop-filter: blur(14px) saturate(160%);
+  box-shadow:
+    inset 0 1.5px 1px #fff, inset 0 -1px 2px #fff,
+    inset 0 -3px 7px #544c4214, 0 0 0 1px #53494112,
+    0 3px 10px #3529191c;
 }
 .scroll-mode {
-  top: max(1.6vw, 16px, env(safe-area-inset-top));
+  --glass-tint: rgb(177 174 176 / 36%);
+  top: var(--mode-top);
   padding: 4px;
+  border-radius: 26px;
 }
+/* 두 버튼의 터치 영역은 고정하고 선택한 쪽의 유리 배경만 움직인다. */
+.scroll-mode::before {
+  content: "";
+  position: absolute;
+  inset: 4px 4px 50%;
+  border-radius: 22px;
+  background: linear-gradient(155deg, #fffffff5, #ffffffb8 62%, #ffffffdb);
+  box-shadow:
+    inset 0 1px 1px #fff, inset 0 -1px 2px #ffffffc9,
+    0 1px 3px #33221b1c, 0 3px 8px #33221b14;
+  pointer-events: none;
+}
+.scroll-mode:has([data-mode="manual"][aria-pressed="true"])::before { transform: translateY(100%); }
 .scroll-mode button {
+  position: relative;
   display: block;
   width: 100%;
   min-height: 44px;
   padding: 0;
   border: 0;
-  border-radius: 9px;
+  border-radius: 22px;
   background: transparent;
-  color: var(--muted);
+  color: rgb(34 33 39 / 78%);
   font: inherit;
   font-size: clamp(14px, 1.1vw, 16px);
   font-weight: 520;
   cursor: pointer;
   touch-action: manipulation;
 }
-.scroll-mode button[aria-pressed="true"] { background: var(--ink); color: white; }
+.scroll-mode button[aria-pressed="true"] { color: var(--ink); font-weight: 600; }
+.scroll-mode [data-mode="auto"] {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+#scroll-speed {
+  --glass-tint: rgb(247 245 244 / 78%);
+  position: fixed;
+  inset: calc(var(--mode-top) + 108px) var(--qr-right) auto auto;
+  width: 288px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 24px;
+  color: var(--ink);
+  font-size: 16px;
+}
+#scroll-speed::backdrop { background: rgb(34 33 39 / 10%); }
+.speed-card { padding: 18px 22px 8px; }
+#speed-title { font-weight: 560; }
+#scroll-speed .dialog-close { top: 8px; right: 9px; background: transparent; }
+.speed-reading {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+#speed-rate { color: var(--ink); font-size: 28px; font-weight: 600; }
+#speed-range {
+  display: block;
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  accent-color: var(--orange);
+  touch-action: pan-y;
+  cursor: pointer;
+}
+.speed-scale {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 14px;
+}
+#speed-reset {
+  min-height: 44px;
+  padding-inline: 12px;
+  border: 0;
+  border-radius: 16px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 550;
+  cursor: pointer;
+}
+#speed-reset:active { background: #0000000a; }
 .download {
   bottom: var(--qr-bottom);
+  border-radius: 12px;
+  background: white;
+  box-shadow: 0 2px 12px #3b231414, 0 0 0 1px #33221b0d;
+  appearance: none;
+  border: 0;
   padding: 0.37em 0.37em 0.66em;
+  font: inherit;
   font-size: clamp(13px, 1.08vw, 16px);
   font-weight: 530;
   line-height: 1.15;
+  color: var(--ink);
   text-align: center;
+  cursor: zoom-in;
+  touch-action: manipulation;
 }
 .download img { width: 100%; margin-bottom: 0.2em; }
+.download:active { transform: scale(.97); }
+
+html:has(#qr-preview[open], #scroll-speed[open]) { overflow: hidden; overscroll-behavior: none; }
+#qr-preview {
+  width: min(510px, 78vw, 74svh);
+  margin: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 28px;
+  color: var(--ink);
+  background: white;
+  box-shadow: 0 20px 70px #24190e38;
+}
+#qr-preview::backdrop { background: rgb(26 23 28 / 48%); }
+.qr-card {
+  position: relative;
+  padding: 26px 5% 5%;
+  text-align: center;
+}
+#qr-title { font-size: clamp(20px, 2vw, 24px); font-weight: 550; line-height: 1.3; }
+.qr-card img { width: 100%; margin-top: 16px; }
+.dialog-close {
+  position: absolute;
+  top: 17px;
+  right: 17px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: #f2f2f4;
+  color: var(--ink);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.dialog-close:active { background: #e7e7eb; }
 
 .paper {
   padding-block: clamp(56px, 6vw, 120px);
@@ -369,6 +499,19 @@ h2, article h3 {
 }
 .feature-header .page { border-bottom: 1px solid var(--line); }
 .feature-header h2 { color: var(--muted); font-size: 0.94em; font-weight: 450; }
+.back-to-cover:not([hidden]) {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  display: grid;
+  place-items: center;
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  color: rgb(34 33 39 / 78%);
+  touch-action: manipulation;
+}
+.back-to-cover:active { transform: scale(.91); }
 .stage-nav { display: flex; gap: 1em; }
 .stage-nav a {
   min-width: 4em;
@@ -640,6 +783,20 @@ footer a { display: inline-block; padding: 0.75em 0; }
   .character { display: flex; align-items: center; text-align: left; gap: 1.6em; border: none; }
   .character > div { width: 24%; flex: none; margin: 0; }
 }
+/* 아이패드 세로 화면에서도 상단 중앙을 표지 이동 버튼에 남겨 둔다. */
+@media (max-width: 940px) {
+  .stage-nav { gap: 10px; }
+  .stage-nav a { min-width: 44px; padding-inline: 0.2em; }
+  .stage-nav a + a::before { right: calc(100% + 2px); }
+}
 @media (prefers-reduced-motion: no-preference) {
   html { scroll-behavior: smooth; }
+  #qr-preview[open], #scroll-speed[open], .back-to-cover:not([hidden]) { animation: leaflet-pop .2s ease-out; }
+  #scroll-speed { transform-origin: top right; }
+  .scroll-mode::before { transition: transform .24s cubic-bezier(.22, .8, .28, 1); }
+  .back-to-cover { transition: transform .14s ease; }
+}
+@keyframes leaflet-pop {
+  from { opacity: 0; transform: scale(.9); }
+  to { opacity: 1; transform: scale(1); }
 }

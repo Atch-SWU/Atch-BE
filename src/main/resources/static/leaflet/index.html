@@ -15,9 +15,29 @@
   <a class="skip-link" href="#background">본문 바로가기</a>
 
   <div class="scroll-mode" role="group" aria-label="스크롤 방식" hidden>
-    <button type="button" data-mode="auto">자동 스크롤</button>
+    <button type="button" data-mode="auto" aria-haspopup="dialog" aria-controls="scroll-speed"
+            aria-keyshortcuts="ArrowDown" title="길게 누르거나 ↓ 키를 눌러 속도 조절">자동 스크롤</button>
     <button type="button" data-mode="manual">수동 스크롤</button>
   </div>
+
+  <dialog id="scroll-speed" aria-labelledby="speed-title">
+    <div class="speed-card">
+      <label id="speed-title" for="speed-range">자동 스크롤 속도</label>
+      <button class="dialog-close" type="button" aria-label="속도 설정 닫기">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <path d="M6 6l12 12M18 6 6 18"/>
+        </svg>
+      </button>
+      <p class="speed-reading"><strong id="speed-rate"></strong><span id="speed-duration"></span></p>
+      <input id="speed-range" type="range" min="0.5" max="2" step="0.1" value="1" autofocus>
+      <div class="speed-scale">
+        <span>0.5배</span>
+        <button type="button" id="speed-reset">1배로 재설정</button>
+        <span>2배</span>
+      </div>
+    </div>
+  </dialog>
 
   <header class="cover" id="top">
     <img class="cover-field" src="assets/cover-field.png" width="1374" height="1080" alt="" fetchpriority="high">
@@ -42,10 +62,24 @@
     </nav>
   </header>
 
-  <aside class="download" aria-label="엣취 앱 다운로드">
-    <img src="assets/appstore-qr.png" width="1024" height="1024" alt="엣취 앱스토어 다운로드 QR 코드" fetchpriority="high">
+  <button class="download" type="button" aria-haspopup="dialog" aria-controls="qr-preview"
+          aria-label="App Store 다운로드 QR 코드 크게 보기">
+    <img src="assets/appstore-qr.png" width="1024" height="1024" alt="" fetchpriority="high">
     <span lang="en">App Store</span>
-  </aside>
+  </button>
+
+  <dialog id="qr-preview" aria-labelledby="qr-title">
+    <div class="qr-card">
+      <p id="qr-title">엣취 앱 다운로드</p>
+      <button class="dialog-close" type="button" aria-label="QR 코드 닫기" autofocus>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <path d="M6 6l12 12M18 6 6 18"/>
+        </svg>
+      </button>
+      <img src="assets/appstore-qr.png" width="1024" height="1024" alt="엣취 앱스토어 다운로드 QR 코드">
+    </div>
+  </dialog>
 
   <main>
     <section class="paper" id="background" aria-labelledby="background-title" tabindex="-1">
@@ -182,6 +216,12 @@
       <div class="feature-header">
         <div class="page">
           <h2 id="features-title">주요 기능</h2>
+          <a class="back-to-cover" href="#top" aria-label="리플렛 맨 위로 이동" hidden>
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M5 15.5 12 8.5l7 7"/>
+            </svg>
+          </a>
           <nav class="stage-nav" aria-label="주요 기능 단계">
             <a href="#planning" aria-current="location">계획</a>
             <a href="#focus">실행</a>
