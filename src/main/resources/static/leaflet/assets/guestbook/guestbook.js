@@ -241,7 +241,16 @@ book.addEventListener("cancel", event => {
   }
 });
 for (const type of ["pointerdown", "pointerup", "keydown"]) book.addEventListener(type, resetIdle);
-book.addEventListener("pointermove", event => { if (event.buttons) resetIdle(); });
+// 긴 획을 쓰는 동안에도 표지로 돌아가지 않도록 초당 한 번만 타이머를 갱신한다.
+let lastMove = -Infinity;
+function keepWriting(event) {
+  if (event.timeStamp - lastMove < 1000) return;
+  lastMove = event.timeStamp;
+  resetIdle();
+}
+book.addEventListener("pointermove", event => { if (event.buttons) keepWriting(event); });
+canvas.addEventListener("touchmove", keepWriting, { passive: true });
+canvas.addEventListener("touchend", keepWriting, { passive: true });
 window.addEventListener("resize", fit);
 window.addEventListener("online", () => sync());
 document.querySelector('a[href="#guestbook"]').onclick = event => {
