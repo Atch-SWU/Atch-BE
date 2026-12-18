@@ -72,6 +72,11 @@ public class SecurityConfig {
                                 "/api/v1/auth/password-reset/verify",
                                 "/api/v1/auth/password-reset"
                         ).permitAll()
+                        // 온라인 리플렛
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/leaflet/**"
+                        ).permitAll()
                         .anyRequest().authenticated()
                 )
 

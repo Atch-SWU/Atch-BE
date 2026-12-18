@@ -1,19 +1,19 @@
 @font-face {
   font-family: "Atch Text";
-  src: url("./assets/fonts/body.woff2") format("woff2");
+  src: url("assets/fonts/body.woff2") format("woff2");
   font-weight: 100 900;
   font-display: swap;
 }
 
 @font-face {
   font-family: "Atch Wordmark";
-  src: url("./assets/fonts/wordmark.woff2") format("woff2");
+  src: url("assets/fonts/wordmark.woff2") format("woff2");
   font-display: swap;
 }
 
 @font-face {
   font-family: "Atch Subtitle";
-  src: url("./assets/fonts/subtitle.woff2") format("woff2");
+  src: url("assets/fonts/subtitle.woff2") format("woff2");
   font-display: swap;
 }
 
