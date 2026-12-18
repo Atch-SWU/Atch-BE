@@ -27,6 +27,13 @@ public class WebCorsConfig {
         cors.setMaxAge(600L);
 
         var source = new UrlBasedCorsConfigurationSource();
+        // Caddy가 HTTPS를 종료해 앱에서 HTTP로 보일 때도 리플렛 출처만 허용한다.
+        var guestbook = new CorsConfiguration();
+        guestbook.setAllowedOrigins(List.of("https://leaflet.atch.cloud"));
+        guestbook.setAllowedMethods(List.of("GET", "POST"));
+        guestbook.setAllowedHeaders(List.of("Content-Type", "X-Request-Id", "X-Guestbook-Browser"));
+        guestbook.setExposedHeaders(List.of("Retry-After"));
+        source.registerCorsConfiguration("/api/v1/guestbook/**", guestbook);
         source.registerCorsConfiguration("/api/**", cors);
         return source;
     }

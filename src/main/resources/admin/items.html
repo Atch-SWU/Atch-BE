@@ -6,14 +6,31 @@
   <title>아이템 관리 · Atch!</title>
   <link rel="stylesheet" href="/admin/assets/admin.css">
   <script src="/admin/assets/admin.js" defer></script>
+  <script src="/admin/assets/guestbook.js" defer></script>
 </head>
 <body>
   <header class="topbar">
     <a class="brand" href="/admin/items">Atch!</a>
+    <a href="#guestbook-admin">방명록 관리</a>
     <form id="logout-form" action="/admin/logout" method="post"><button type="submit" class="text-button" disabled>로그아웃</button></form>
   </header>
   <main class="workspace" id="items-page">
     <h1>아이템 관리</h1>
+    <details id="guestbook-admin" class="panel">
+      <summary>전시 방명록 관리</summary>
+      <p class="intro">누구나 리플렛에서 방명록을 작성하고 볼 수 있습니다. 메모를 삭제하면 공개 갤러리에서도 사라집니다.</p>
+      <div class="guest-actions">
+        <a href="/api/v1/admin/guestbook/export" download>전체 PNG 내려받기 ↓ ZIP</a>
+      </div>
+      <p id="guestbook-status" role="status"></p>
+      <div id="guestbook-list"></div>
+      <div class="pagination">
+        <button class="secondary" id="guest-prev" disabled>이전</button>
+        <span id="guest-page"></span>
+        <button class="secondary" id="guest-next" disabled>다음</button>
+        <button class="text-button" id="guest-refresh">새로고침</button>
+      </div>
+    </details>
     <section class="panel" aria-labelledby="register-heading">
       <div class="section-heading"><h2 id="register-heading">새 아이템 등록</h2><span id="selection-count"></span></div>
       <label class="dropzone" id="dropzone" for="image-files">

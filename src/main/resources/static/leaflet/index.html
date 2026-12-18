@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#fff8f4">
+  <meta name="description" content="할 일의 시작과 완료를 돕는 AI 기반 집중력 관리 플래너, 엣취. 루틴타운의 캡스톤디자인 프로젝트를 소개합니다.">
+  <title>atch! 엣취 | AI 기반 집중력 관리 플래너</title>
+  <link rel="icon" type="image/png" href="assets/app-icon.png">
+  <link rel="preload" as="font" href="assets/fonts/wordmark.woff2" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="assets/guestbook/guestbook.css">
+</head>
+<body>
+  <a class="skip-link" href="#background">본문 바로가기</a>
+
+  <div class="scroll-mode" role="group" aria-label="스크롤 방식" hidden>
+    <button type="button" data-mode="auto">자동 스크롤</button>
+    <button type="button" data-mode="manual">수동 스크롤</button>
+  </div>
+
+  <header class="cover" id="top">
+    <img class="cover-field" src="assets/cover-field.png" width="1374" height="1080" alt="" fetchpriority="high">
+    <p class="credit">캡스톤디자인 <span>·</span> 루틴타운</p>
+    <div class="identity">
+      <img src="assets/app-icon.png" alt="" width="480" height="480">
+      <h1 aria-label="엣취">atch!</h1>
+      <p>ADHD를 위한<br>AI 기반 집중력 관리 플래너</p>
+    </div>
+    <div class="phones">
+      <img class="timer" src="assets/hero-timer.webp" width="659" height="1253" fetchpriority="high"
+           alt="먼지 캐릭터 멧치와 함께하는 집중 타이머">
+      <img class="home" src="assets/hero-home.webp" width="593" height="1416" fetchpriority="high"
+           alt="오늘 할 일과 완료율을 보여주는 엣취 홈">
+    </div>
+    <nav class="contents" aria-label="리플렛 목차">
+      <a href="#background">기획 배경</a>
+      <a href="#about">엣취 소개</a>
+      <a href="#flow">이용 흐름</a>
+      <a href="#features">주요 기능</a>
+      <a href="#guestbook" aria-haspopup="dialog">방명록</a>
+    </nav>
+  </header>
+
+  <aside class="download" aria-label="엣취 앱 다운로드">
+    <img src="assets/appstore-qr.png" width="1024" height="1024" alt="엣취 앱스토어 다운로드 QR 코드" fetchpriority="high">
+    <span lang="en">App Store</span>
+  </aside>
+
+  <main>
+    <section class="paper" id="background" aria-labelledby="background-title" tabindex="-1">
+      <div class="page">
+        <p class="chapter">기획 배경</p>
+        <h2 id="background-title">일상과 플래너</h2>
+        <p class="headline">할 일을 알고 있어도, 실행에 옮기기는 어려울 수 있습니다.</p>
+        <p class="intro">우리는 캘린더에 일정을 적고 할 일에 우선순위를 매깁니다. ADHD 증상을 겪는 사람에게는 계획을 세운 뒤에도 무엇부터 시작할지 정하고, 얼마나 걸릴지 가늠하는 일이 어렵게 느껴질 수 있습니다.</p>
+        <div class="columns situations">
+          <section>
+            <h3><img src="assets/notion.webp" width="114" height="114" alt="">Notion</h3>
+            <p>할 일의 상태와 우선순위 관리</p>
+            <h4>무엇부터 할지 정하기</h4>
+            <p class="speech">발표 준비도 자료 조사도 ‘중요’로 표시했는데, 둘 중에 뭐부터 해야 할지 모르겠어요.</p>
+            <img class="memoji" src="assets/thinking.webp" width="260" height="260" alt="" loading="lazy">
+          </section>
+          <section>
+            <h3><img src="assets/todomate.webp" width="112" height="112" alt="">투두메이트</h3>
+            <p>할 일 목록과 알림</p>
+            <h4>일 시작하기</h4>
+            <p class="speech">발표 자료를 만들라는 알림에 ‘조금 이따 해야지’ 하고 시작을 또 미뤘어요.</p>
+            <img class="memoji" src="assets/hesitant.webp" width="260" height="260" alt="" loading="lazy">
+          </section>
+          <section>
+            <h3><img src="assets/calendar.webp" width="112" height="112" alt="">Google Calendar</h3>
+            <p>날짜와 시간을 정해 일정 등록</p>
+            <h4>얼마나 걸릴지 가늠하기</h4>
+            <p class="speech">발표 연습은 30분이면 될 줄 알았는데, 한 시간이 걸려서 다음 일정까지 밀렸어요.</p>
+            <img class="memoji" src="assets/surprised.webp" width="260" height="260" alt="" loading="lazy">
+          </section>
+        </div>
+        <p class="source">관련 연구 &nbsp; Fuermaier 외(2013) · Niermann &amp; Scheres(2014) · Chua 외(2026)</p>
+      </div>
+    </section>
+
+    <section class="paper" id="about" aria-labelledby="about-title">
+      <div class="page">
+        <p class="chapter">프로젝트 개요</p>
+        <h2 id="about-title">엣취 소개</h2>
+        <div class="about-copy">
+          <img src="assets/app-icon.png" width="480" height="480" alt="">
+          <p class="headline">ADHD 사용자의 시작과 완료를 돕는<br><em>AI 기반 개인 맞춤형 플래너</em></p>
+          <p>엣취(atch!)는 ADHD와 Catch를 합친 이름입니다.<br>놓치기 쉬운 일정과 할 일을 ‘잡아준다’는 뜻을 담았습니다.</p>
+          <p class="mission">할 일을 시작하고, 집중하고, 끝까지 마무리할 수 있도록.<br>잠시 멈추더라도 다시 이어갈 수 있도록.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="paper" id="research" aria-labelledby="research-title">
+      <div class="page">
+        <p class="chapter">서비스 설계</p>
+        <h2 id="research-title">사용자 조사와 전문가 자문</h2>
+        <p class="headline">계획과 실행 사이에서 어떤 도움이 필요할까요?</p>
+        <div class="columns research">
+          <section>
+            <p class="method">설문 33명</p>
+            <h3>계획과 실행 사이의 간극</h3>
+            <dl class="stats">
+              <div><dt>할 일의 시작을 미룸</dt><dd>87.9%</dd></div>
+              <div><dt>시간을 잘못 가늠함</dt><dd>84.9%</dd></div>
+              <div><dt>끝내기 전 다른 일로 전환</dt><dd>66.6%</dd></div>
+            </dl>
+            <p class="decision"><span>설계 방향</span>첫 행동과 예상 시간 제안</p>
+          </section>
+          <section>
+            <p class="method">후속 인터뷰 3명</p>
+            <h3>마감 압박과 앱 사용 회피</h3>
+            <p class="finding">참여자들은 마감에 대한 부담이 커질수록 오히려 일정 관리 앱을 열기 꺼려졌던 경험을 이야기했습니다.</p>
+            <p class="decision"><span>설계 방향</span>멈춘 일을 다시 시작하도록 격려</p>
+          </section>
+          <section>
+            <p class="method">정신건강의학과 전문의 자문</p>
+            <h3>성취를 확인할 수 있는 보상</h3>
+            <p class="finding">전문의는 실패에 대한 부담을 줄이고, 사용자가 해낸 일을 눈으로 확인할 수 있는 긍정적인 피드백을 권했습니다.</p>
+            <p class="decision"><span>설계 방향</span>캐릭터의 응원과 아이템 보상</p>
+          </section>
+        </div>
+        <p class="source">2026년 3–4월 자체 조사 · 대학생과 대학원생 중심 · 설문 수치는 5점 척도에서 4–5점으로 답한 비율입니다.</p>
+      </div>
+    </section>
+
+    <section class="paper" id="flow" aria-labelledby="flow-title">
+      <div class="page">
+        <h2 id="flow-title">서비스 이용 흐름</h2>
+        <p class="headline">할 일을 계획하는 순간부터 완료한 이후까지</p>
+        <nav aria-label="화면별 주요 기능">
+          <ol class="timeline">
+            <li>
+              <a href="#planning">
+                <span class="phase">01. 계획</span>
+                <img src="assets/flow-create.webp" width="722" height="1488" alt="" loading="lazy">
+                <strong>태스크 생성</strong>
+                <span>AI로 할 일 나누기<br>소요 시간 예측</span>
+              </a>
+            </li>
+            <li>
+              <a href="#focus">
+                <span class="phase">02. 실행</span>
+                <img src="assets/flow-home.webp" width="721" height="1488" alt="" loading="lazy">
+                <strong>홈</strong>
+                <span>오늘의 할 일 확인<br>작업 선택 및 시작</span>
+              </a>
+            </li>
+            <li>
+              <a href="#focus">
+                <img src="assets/flow-timer.webp" width="719" height="1489" alt="" loading="lazy">
+                <strong>집중 타이머</strong>
+                <span>집중 시간 측정<br>작업 전환 대기</span>
+              </a>
+            </li>
+            <li>
+              <a href="#report">
+                <span class="phase">03. 회고</span>
+                <img src="assets/flow-report.webp" width="725" height="1485" alt="" loading="lazy">
+                <strong>리포트</strong>
+                <span>수행 결과 확인<br>집중 패턴 분석</span>
+              </a>
+            </li>
+            <li>
+              <a href="#reward">
+                <span class="phase">04. 보상</span>
+                <img src="assets/flow-reward.webp" width="724" height="1488" alt="" loading="lazy">
+                <strong>마이페이지</strong>
+                <span>아이템 보상 확인<br>멧치 꾸미기</span>
+              </a>
+            </li>
+          </ol>
+        </nav>
+        <p class="feedback">수행 기록을 다음 시간 예측에 반영</p>
+      </div>
+    </section>
+
+    <section class="features" id="features" aria-labelledby="features-title">
+      <div class="feature-header">
+        <div class="page">
+          <h2 id="features-title">주요 기능</h2>
+          <nav class="stage-nav" aria-label="주요 기능 단계">
+            <a href="#planning" aria-current="location">계획</a>
+            <a href="#focus">실행</a>
+            <a href="#report">회고</a>
+            <a href="#reward">보상</a>
+          </nav>
+        </div>
+      </div>
+
+      <article class="paper" id="planning" aria-labelledby="task-title">
+        <div class="page">
+          <h3 id="task-title">AI 태스크 나누기</h3>
+          <p class="headline">무엇부터 해야 할지 막막할 때, 첫 행동을 제안합니다.</p>
+          <ol class="steps tasks">
+            <li>
+              <h4>1. 할 일 입력</h4>
+              <p>할 일과 메모를 적고 ‘AI로 나누기’를 켭니다.</p>
+              <div class="screen task-input">
+                <img src="assets/task-input.webp" width="804" height="2210" loading="lazy"
+                     alt="기획안 초안 작성이라는 할 일과 레퍼런스가 필요하다는 메모를 입력한 예시">
+              </div>
+            </li>
+            <li>
+              <h4>2. AI 세분화</h4>
+              <p>AI가 제안한 단계와 순서를 살펴봅니다.</p>
+              <div class="screen task-stages">
+                <img src="assets/task-stages.webp" width="804" height="3104" loading="lazy"
+                     alt="레퍼런스 자료 찾기부터 목차별로 한 문단씩 쓰기까지 AI가 제안한 네 단계">
+              </div>
+            </li>
+            <li>
+              <h4>3. 검토와 편집</h4>
+              <p>단계를 고치거나 필요한 일을 추가합니다.</p>
+              <div class="screen task-edit">
+                <img src="assets/task-breakdown.webp" width="804" height="2518" loading="lazy"
+                     alt="핵심 메시지 한 줄 정하기 단계를 편집하는 화면">
+              </div>
+            </li>
+          </ol>
+        </div>
+      </article>
+
+      <article class="paper" id="prediction" aria-labelledby="prediction-title">
+        <div class="page">
+          <h3 id="prediction-title">AI 개인화 시간 예측</h3>
+          <p class="headline">지난 수행 기록을 바탕으로 나에게 맞는 소요 시간을 제안합니다.</p>
+          <ol class="steps prediction">
+            <li>
+              <h4>1. 직접 예상</h4>
+              <p>각 단계에 걸릴 시간을 입력합니다.</p>
+              <div class="screen estimate">
+                <img src="assets/estimated-time.webp" width="684" height="2278" loading="lazy"
+                     alt="기획안 초안 작성에 10분, 20분, 20분, 40분을 배정한 예시">
+              </div>
+            </li>
+            <li>
+              <h4>2. 개인화 예측</h4>
+              <p>지난 기록에서 두 가지를 참고합니다.</p>
+              <div class="model">
+                <span><img src="assets/stopwatch.webp" alt="" width="94" height="94" loading="lazy">예상 시간과<br>실제 수행 시간</span>
+                <span><img src="assets/records.webp" alt="" width="94" height="94" loading="lazy">과거 유사 작업의<br>완료 기록</span>
+                <strong><img src="assets/prediction.webp" alt="" width="94" height="94" loading="lazy">AI 개인화 예측</strong>
+              </div>
+            </li>
+            <li>
+              <h4>3. AI 추천 확인</h4>
+              <p>내 예상과 AI 추천 중 하나를 고릅니다.</p>
+              <div class="screen suggestion">
+                <img src="assets/suggested-time.webp" width="684" height="2391" loading="lazy"
+                     alt="AI가 직접 예상한 시간보다 20분 더 긴 1시간 50분을 추천하는 예시">
+              </div>
+              <div class="times">
+                <span><b>1시간 30분</b>직접 예상</span>
+                <span><b>1시간 50분</b>AI 추천</span>
+              </div>
+            </li>
+          </ol>
+        </div>
+      </article>
+
+      <article class="paper" id="focus" aria-labelledby="focus-title">
+        <div class="page">
+          <h3 id="focus-title">집중 타이머와 작업 전환 대기</h3>
+          <p class="headline">한 번에 한 가지 일에 집중하고, 잠시 멈춰도 다시 이어갈 수 있습니다.</p>
+          <div class="steps focus">
+            <section>
+              <h4>일시정지와 재개</h4>
+              <div class="screen pause">
+                <img src="assets/focus-pause.webp" width="612" height="323" loading="lazy"
+                     alt="일시정지할 때 언제든지 다시 시작할 수 있다고 안내하는 창">
+              </div>
+              <p>잠시 쉬어야 할 때는 타이머를 멈췄다가 같은 작업으로 돌아올 수 있습니다.</p>
+            </section>
+            <section>
+              <h4>집중 타이머</h4>
+              <div class="screen timer-view">
+                <img src="assets/focus-timer.webp" width="684" height="1486" loading="lazy"
+                     alt="주간 회의 준비를 위해 14분 동안 집중한 화면">
+              </div>
+              <p>완료하면 일시정지 시간을 뺀 실제 집중 시간이 저장됩니다.</p>
+            </section>
+            <section>
+              <h4>작업 전환 대기</h4>
+              <div class="screen switch">
+                <img src="assets/focus-switch.webp" width="612" height="504" loading="lazy"
+                     alt="설정한 대기 시간이 지나면 다른 작업으로 바꿀 수 있다는 안내">
+              </div>
+              <p>다른 일이 떠오르면 잠시 기다리며 지금 하던 일을 계속할지 생각해 봅니다.</p>
+            </section>
+          </div>
+        </div>
+      </article>
+
+      <article class="paper" id="report" aria-labelledby="report-title">
+        <div class="page">
+          <h3 id="report-title">집중 패턴 리포트</h3>
+          <p class="headline">실제로 집중했던 시간을 돌아보고 다음 일정을 계획합니다.</p>
+          <div class="reports">
+            <section>
+              <h4>일간 리포트</h4>
+              <p>오늘 얼마나 집중했을까?</p>
+              <div class="report-detail">
+                <div class="screen day">
+                  <img src="assets/day-report.webp" width="684" height="2503" loading="lazy"
+                       alt="집중 2시간 4분, 완료 2개를 기록한 하루의 리포트 예시">
+                </div>
+                <dl>
+                  <dt>하루의 수행 결과</dt><dd>집중 시간과 완료한 할 일을 확인합니다.</dd>
+                  <dt>시간대별 집중도</dt><dd>하루 중 언제 집중했는지 살펴봅니다.</dd>
+                  <dt>오늘의 집중 세션</dt><dd>할 일별 집중 시간과 일시정지 횟수를 확인합니다.</dd>
+                </dl>
+              </div>
+            </section>
+            <section>
+              <h4>주간 리포트</h4>
+              <p>나는 언제 주로 집중할까?</p>
+              <div class="report-detail">
+                <div class="screen week">
+                  <img src="assets/week-report.webp" width="684" height="2379" loading="lazy"
+                       alt="시간 예측 정확도와 요일별 집중 시간을 보여주는 주간 리포트 예시">
+                </div>
+                <dl>
+                  <dt>AI 시간 예측 정확도</dt><dd>예측한 시간과 실제 시간이 얼마나 가까웠는지 봅니다.</dd>
+                  <dt>시간대별 집중도</dt><dd>자주 집중한 요일과 시간대를 찾습니다.</dd>
+                  <dt>요일별 집중 시간</dt><dd>요일마다 집중한 시간을 비교합니다.</dd>
+                </dl>
+              </div>
+            </section>
+          </div>
+          <p class="source">화면에 표시된 기록은 예시입니다.</p>
+        </div>
+      </article>
+
+      <article class="paper" id="reward" aria-labelledby="reward-title">
+        <div class="page">
+          <h3 id="reward-title">캐릭터와 보상</h3>
+          <p class="headline">하루하루 쌓이는 성취를 나만의 멧치로 표현합니다.</p>
+          <div class="rewards">
+            <figure class="character">
+              <div><img src="assets/metchi.webp" alt="작고 까만 먼지 캐릭터" width="640" height="593" loading="lazy"></div>
+              <figcaption><strong>멧치</strong>엣취의 재채기 소리에서 태어난 먼지 캐릭터입니다. 할 일의 시작부터 마무리까지 응원합니다.</figcaption>
+            </figure>
+            <ol class="steps reward-steps">
+              <li>
+                <h4>1. 할 일 완료</h4>
+                <p>오늘 할 일 4개 중 3개 완료</p>
+                <div class="result">
+                  <div class="checks" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+                  <b>75%</b>완료율 예시
+                </div>
+              </li>
+              <li>
+                <h4>2. 하루가 끝난 뒤</h4>
+                <p>완료율에 따라 보상 등급 결정</p>
+                <div class="result">
+                  <img src="assets/towel.webp" alt="도트 수건" width="119" height="77" loading="lazy">
+                  <b>B · A</b>등급 보상 대상
+                </div>
+              </li>
+              <li>
+                <h4>3. 멧치 꾸미기</h4>
+                <p>받은 아이템을 골라 장착</p>
+                <div class="screen closet">
+                  <img src="assets/rewards.webp" width="684" height="1486" loading="lazy"
+                       alt="마이페이지에서 도트 수건 아이템을 골라 멧치에게 장착한 모습">
+                </div>
+              </li>
+            </ol>
+          </div>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <footer>
+    <div class="page">
+      <p>atch! <span>·</span> 루틴타운</p>
+      <a href="#top">표지로 돌아가기 ↑</a>
+    </div>
+  </footer>
+  <dialog id="guestbook" aria-label="엣취 방명록">
+    <div class="gb-stage">
+      <section class="gb-welcome" aria-label="방명록 시작" hidden>
+        <img class="gb-bg" src="assets/guestbook/bg1.png" alt="당신의 축하가 우리의 추억으로. 아래 버튼을 눌러 방명록을 작성해보세요!" loading="lazy">
+        <img class="gb-character" src="assets/guestbook/char.png" alt="" loading="lazy">
+        <button class="gb-plus" aria-label="방명록 작성하기"><img src="assets/guestbook/plus.png" alt=""></button>
+      </section>
+      <section class="gb-write" aria-label="방명록 작성" hidden>
+        <img class="gb-bg" src="assets/guestbook/bg2.png" alt="애플펜슬로 메모지 안에 작성해주세요!" loading="lazy">
+        <canvas width="1161" height="1039" aria-label="손글씨 메모지"></canvas>
+        <p class="gb-notice" aria-live="polite">저장한 메모는 누구나 볼 수 있어요. 개인정보는 적지 말아 주세요.</p>
+        <button class="gb-reset" aria-label="다시 쓰기"><img src="assets/guestbook/reset.png" alt=""></button>
+        <button class="gb-save" aria-label="저장"><img src="assets/guestbook/save.png" alt=""></button>
+      </section>
+      <section class="gb-wall" aria-label="방명록 갤러리" hidden>
+        <img class="gb-bg" src="assets/guestbook/bg3.png" alt="atch!" loading="lazy">
+        <div class="gb-slots"></div>
+        <div class="gb-pager">
+          <button class="gb-prev" aria-label="이전 페이지" hidden>‹</button>
+          <span class="gb-pages" aria-live="polite"></span>
+          <button class="gb-next" aria-label="다음 페이지" hidden>›</button>
+        </div>
+      </section>
+    </div>
+    <div class="gb-tools">
+      <button class="gb-back">‹ 리플렛</button>
+      <button class="gb-gallery" hidden>방명록 모아보기</button>
+      <button class="gb-compose" hidden>＋ 방명록 쓰기</button>
+    </div>
+    <p class="gb-status" role="status" hidden></p>
+    <dialog class="gb-detail" aria-label="방명록 크게 보기">
+      <button aria-label="크게 보기 닫기"><img alt="손글씨 방명록"></button>
+    </dialog>
+  </dialog>
+  <script src="stages.js"></script>
+  <script type="module" src="assets/guestbook/guestbook.js"></script>
+</body>
+</html>
