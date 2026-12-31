@@ -79,6 +79,7 @@ public class SecurityConfig {
                                 "/api/v1/guestbook",
                                 "/api/v1/guestbook/{id}/image"
                         ).permitAll()
+                        // 작성 매핑을 제거해 구버전에도 405를 반환한다. 구버전은 403을 받으면 대기 메모를 지운다.
                         .requestMatchers(HttpMethod.POST, "/api/v1/guestbook").permitAll()
                         .anyRequest().authenticated()
                 )
