@@ -16,7 +16,6 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
-import tools.jackson.databind.json.JsonMapper;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -44,7 +43,7 @@ class GuestbookIntegrationTest extends IsolatedAuthIntegrationTest {
     static final String ADMIN = "/api/v1/admin/guestbook";
     static final AdminPrincipal OPERATOR = new AdminPrincipal(7L, "test");
     @Autowired MockMvc mvc;
-    @Autowired JsonMapper json;
+    @Autowired GuestbookInk normalizer;
     @Autowired GuestbookEntryRepository entries;
     @Autowired GuestbookService service;
     @Autowired GuestbookUploadLimit uploads;
@@ -76,16 +75,14 @@ class GuestbookIntegrationTest extends IsolatedAuthIntegrationTest {
         return buffer.toByteArray();
     }
 
-    private long save(UUID browser, UUID id, byte[] image) throws Exception {
-        var response = mvc.perform(post(API).header("X-Guestbook-Browser", browser).contentType("image/png")
-                        .header("X-Request-Id", id).content(image))
-                .andExpect(status().isOk()).andReturn().getResponse();
-        return json.readTree(response.getContentAsString()).path("id").asLong();
+    // 전시 중 저장된 데이터를 서비스에서 준비한다. 공개 HTTP 경로로는 새 글을 쓸 수 없다.
+    private long save(UUID browser, UUID id, byte[] image) {
+        return service.save(browser, id, image).id();
     }
 
-    @Test void writingAndReadingArePublicButOnlyOperatorsCanDeleteAndExport() throws Exception {
+    @Test void readingIsPublicButOnlyOperatorsCanDeleteAndExport() throws Exception {
         mvc.perform(get("/leaflet/index.html")).andExpect(status().isOk());
-        mvc.perform(get("/leaflet/assets/guestbook/bg1.png")).andExpect(status().isOk());
+        mvc.perform(get("/leaflet/assets/guestbook/bg3.png")).andExpect(status().isOk());
         mvc.perform(get(API)).andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
         long id = save(UUID.randomUUID(), UUID.randomUUID(), ink(500));
         mvc.perform(get(API + "/" + id + "/image")).andExpect(status().isOk());
@@ -99,31 +96,38 @@ class GuestbookIntegrationTest extends IsolatedAuthIntegrationTest {
         verifyNoInteractions(access);
     }
 
-    @Test void requiresAnonymousBrowserIdentifierForUploads() throws Exception {
-        var png = ink(520);
-        mvc.perform(post(API).contentType("image/png").header("X-Request-Id", UUID.randomUUID()).content(png))
-                .andExpect(status().isBadRequest());
-        mvc.perform(post(API).contentType("image/png").header("X-Request-Id", UUID.randomUUID())
-                        .header("X-Guestbook-Browser", "invalid").content(png))
-                .andExpect(status().isBadRequest());
+    @Test void archiveRejectsNewAndRetriedUploadsWithoutChangingExistingNotes() throws Exception {
+        UUID browser = UUID.randomUUID();
+        UUID saved = UUID.randomUUID();
+        byte[] png = ink(520);
+        long id = save(browser, saved, png);
+        clearInvocations(storage);
+
+        for (UUID request : List.of(saved, UUID.randomUUID())) {
+            mvc.perform(post(API).header("X-Guestbook-Browser", browser).contentType("image/png")
+                            .header("X-Request-Id", request).content(png))
+                    .andExpect(status().isMethodNotAllowed());
+        }
+        mvc.perform(post(API).with(user("guest")).contentType("image/png").content(png))
+                .andExpect(status().isMethodNotAllowed());
         verifyNoInteractions(storage);
+        assertThat(entries.count()).isOne();
+        mvc.perform(get(API + "/" + id + "/image")).andExpect(status().isOk()).andExpect(content().bytes(png));
     }
 
-    @Test void acceptsLeafletOriginBehindProxyButDoesNotAuthorizeOtherOrigins() throws Exception {
+    @Test void leafletOriginCanReadButCannotUploadThroughProxy() throws Exception {
         String origin = "https://leaflet.atch.cloud";
-        UUID browser = UUID.randomUUID();
-        var upload = post(API).header(HttpHeaders.ORIGIN, origin).header("X-Guestbook-Browser", browser).contentType("image/png")
-                .header("X-Request-Id", UUID.randomUUID()).content(ink(500));
-        mvc.perform(upload).andExpect(status().isOk())
+        mvc.perform(get(API).header(HttpHeaders.ORIGIN, origin)).andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, origin));
-        mvc.perform(post(API).header(HttpHeaders.ORIGIN, "https://other.example").header("X-Guestbook-Browser", browser)
-                        .contentType("image/png").header("X-Request-Id", UUID.randomUUID()).content(ink(520)))
+        mvc.perform(post(API).header(HttpHeaders.ORIGIN, origin)
+                        .header("X-Guestbook-Browser", UUID.randomUUID()).contentType("image/png")
+                        .header("X-Request-Id", UUID.randomUUID()).content(ink(500)))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, origin));
+        mvc.perform(get(API).header(HttpHeaders.ORIGIN, "https://other.example"))
                 .andExpect(status().isForbidden());
-        mvc.perform(options(API).header(HttpHeaders.ORIGIN, origin)
-                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "POST")
-                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "content-type,x-request-id,x-guestbook-browser"))
-                .andExpect(status().isOk()).andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, origin));
-        verify(storage, times(1)).upload(anyString(), any());
+        verifyNoInteractions(storage);
+        assertThat(entries.count()).isZero();
     }
 
     @Test void unsuccessfulTransferCanBeRetriedWithTheSameRequest() throws Exception {
@@ -131,8 +135,7 @@ class GuestbookIntegrationTest extends IsolatedAuthIntegrationTest {
         UUID id = UUID.randomUUID();
         var data = ink(550);
         doThrow(GuestbookException.unavailable()).doNothing().when(storage).upload(anyString(), any());
-        mvc.perform(post(API).header("X-Guestbook-Browser", browser).contentType("image/png").header("X-Request-Id", id).content(data))
-                .andExpect(status().isServiceUnavailable());
+        assertThatThrownBy(() -> save(browser, id, data)).isInstanceOf(GuestbookException.class);
         assertThat(entries.count()).isZero();
         save(browser, id, data);
         for (int i = 0; i < 4; i++) save(browser, UUID.randomUUID(), data);
@@ -146,12 +149,9 @@ class GuestbookIntegrationTest extends IsolatedAuthIntegrationTest {
         long id = save(browser, first, png);
         for (int i = 1; i < 5; i++) save(browser, UUID.randomUUID(), png);
         assertThat(save(browser, first, png)).isEqualTo(id);
-        var response = mvc.perform(post(API).header("X-Guestbook-Browser", browser).contentType("image/png")
-                        .header("X-Request-Id", UUID.randomUUID()).content(png))
-                .andExpect(status().isTooManyRequests())
-                .andExpect(jsonPath("$.code").value("GUESTBOOK_RATE_LIMITED"))
-                .andReturn().getResponse();
-        assertThat(Integer.parseInt(response.getHeader(HttpHeaders.RETRY_AFTER))).isBetween(1, 60);
+        assertThatThrownBy(() -> save(browser, UUID.randomUUID(), png))
+                .isInstanceOfSatisfying(GuestbookUploadLimit.Exceeded.class,
+                        ex -> assertThat(ex.retryAfter).isBetween(1L, 60L));
         mvc.perform(get(API)).andExpect(status().isOk()).andExpect(jsonPath("$.total").value(5));
         mvc.perform(get(API + "/" + id + "/image")).andExpect(status().isOk());
         verify(storage, times(5)).upload(anyString(), any());
@@ -224,8 +224,8 @@ class GuestbookIntegrationTest extends IsolatedAuthIntegrationTest {
         long id = save(browser, request, original);
         assertThat(save(browser, request, original)).isEqualTo(id);
         verify(storage, times(1)).upload(startsWith("guestbook/"), any());
-        mvc.perform(post(API).header("X-Guestbook-Browser", browser).contentType("image/png").header("X-Request-Id", request).content(ink(555)))
-                .andExpect(status().isConflict());
+        assertThatThrownBy(() -> save(browser, request, ink(555)))
+                .isInstanceOfSatisfying(GuestbookException.class, ex -> assertThat(ex.getStatus().value()).isEqualTo(409));
         mvc.perform(get(API + "/" + id + "/image")).andExpect(status().isOk())
                 .andExpect(content().contentType("image/png"));
         mvc.perform(get(API)).andExpect(jsonPath("$.notes[0].id").value(id))
@@ -234,19 +234,18 @@ class GuestbookIntegrationTest extends IsolatedAuthIntegrationTest {
         mvc.perform(delete(ADMIN + "/" + id).with(admin()).with(csrf())).andExpect(status().isNoContent());
         assertThat(images).isEmpty();
         mvc.perform(get(API + "/" + id + "/image")).andExpect(status().isNotFound());
-        mvc.perform(post(API).header("X-Guestbook-Browser", browser).contentType("image/png").header("X-Request-Id", request).content(original))
-                .andExpect(status().isGone());
+        assertThatThrownBy(() -> save(browser, request, original))
+                .isInstanceOfSatisfying(GuestbookException.class, ex -> assertThat(ex.getStatus().value()).isEqualTo(410));
         mvc.perform(get(API)).andExpect(jsonPath("$.total").value(0));
     }
 
     @Test void acceptsOnlyNonEmptyBoundedInk() throws Exception {
-        UUID browser = UUID.randomUUID();
         for (byte[] invalid : List.of(ink(0), new byte[]{1, 2, 3})) {
-            mvc.perform(post(API).header("X-Guestbook-Browser", browser).contentType("image/png").header("X-Request-Id", UUID.randomUUID())
-                    .content(invalid)).andExpect(status().isBadRequest());
+            assertThatThrownBy(() -> normalizer.normalize(new ByteArrayInputStream(invalid)))
+                    .isInstanceOfSatisfying(GuestbookException.class, ex -> assertThat(ex.getStatus().value()).isEqualTo(400));
         }
-        mvc.perform(post(API).header("X-Guestbook-Browser", browser).contentType("image/png").header("X-Request-Id", UUID.randomUUID())
-                .content(new byte[1048577])).andExpect(status().is(413));
+        assertThatThrownBy(() -> normalizer.normalize(new ByteArrayInputStream(new byte[1048577])))
+                .isInstanceOfSatisfying(GuestbookException.class, ex -> assertThat(ex.getStatus().value()).isEqualTo(413));
         verifyNoInteractions(storage);
     }
 
